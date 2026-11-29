@@ -113,6 +113,14 @@ Export installed Go tools to manifest:
 gup export --file="gup.json"
 ```
 
+#### Python
+
+Export installed Python tools to manifest:
+
+```zsh
+uv tool lis > uv.json
+```
+
 #### Rust
 
 Install `opio` for a specific version:
