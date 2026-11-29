@@ -53,7 +53,6 @@ capitaine-cursors
 c-ares
 cfitsio
 chromium
-cifs-utils
 cjson
 containerd
 copyq
@@ -74,7 +73,6 @@ deno
 desktop-file-utils
 device-mapper
 diffutils
-direnv
 dmidecode
 dnssec-anchors
 docker
@@ -127,7 +125,6 @@ gcc
 gcc-libs
 gcr
 gcr-4
-gd
 gdb
 gdb-common
 gdbm
@@ -179,11 +176,7 @@ gupnp
 gupnp-igd
 gvfs
 gvfs-afc
-gvfs-goa
-gvfs-gphoto2
 gvfs-mtp
-gvfs-nfs
-gvfs-smb
 gzip
 harfbuzz
 harfbuzz-icu
@@ -237,7 +230,6 @@ kwidgetsaddons
 kwindowsystem
 lame
 lcms2
-ldb
 leancrypto
 libadwaita
 libaec
@@ -281,7 +273,6 @@ libdaemon
 libdatrie
 libdbusmenu-glib
 libdbusmenu-gtk3
-libde265
 libdecor
 libdeflate
 libdisplay-info
@@ -308,12 +299,9 @@ libgfortran
 libgirepository
 libgit2
 libglvnd
-libgoa
 libgomp
 libgpg-error
-libgphoto2
 libgudev
-libheif
 libhwasan
 libice
 libidn2
@@ -351,7 +339,6 @@ libndp
 libnetfilter_conntrack
 libnewt
 libnfnetlink
-libnfs
 libnftnl
 libnghttp2
 libnghttp3
@@ -438,7 +425,6 @@ libvpl
 libvpx
 libvterm
 libwacom
-libwbclient
 libwebp
 libwireplumber
 libx11
@@ -463,7 +449,6 @@ libxkbfile
 libxml2
 libxmlb
 libxmu
-libxpm
 libxpresent
 libxrandr
 libxrender
@@ -523,7 +508,6 @@ minizip
 mkinitcpio
 mkinitcpio-busybox
 mobile-broadband-provider-info
-modemmanager
 mpdecimal
 mpfr
 mpg123
@@ -608,7 +592,6 @@ polkit
 polkit-gnome
 popt
 portaudio
-ppp
 procps-ng
 protobuf
 psmisc
@@ -677,7 +660,6 @@ simdutf
 slang
 slop
 smartmontools
-smbclient
 snappy
 sndio
 socat
@@ -702,11 +684,8 @@ systemd
 systemd-libs
 systemd-resolvconf
 systemd-sysvcompat
-talloc
 tar
-tcl
 tdb
-tevent
 texinfo
 tint2
 tinysparql
@@ -737,7 +716,6 @@ ueberzug
 unibilium
 unrar
 unzip
-usb_modeswitch
 usbmuxd
 usbutils
 util-linux
