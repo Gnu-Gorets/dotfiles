@@ -103,7 +103,6 @@ file
 filesystem
 findutils
 flac
-flameshot
 flex
 fmt
 fontconfig
@@ -674,7 +673,6 @@ systemd-sysvcompat
 tar
 tdb
 texinfo
-tint2
 tinysparql
 tlp
 tlp-rdw

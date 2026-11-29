@@ -1,6 +1,7 @@
 import contextlib
 import os
 import subprocess
+import time
 
 from libqtile import hook, qtile
 from libqtile.backend.x11.window import Window
@@ -111,6 +112,46 @@ def _schedule_telegram_media_viewer_float(client):
 @hook.subscribe.startup_once
 def autostart():
     subprocess.Popen([os.path.expanduser("~/.config/qtile/autostart.sh")])
+
+
+_systray_last_active = time.monotonic()
+
+
+@hook.subscribe.startup
+def systray_autohide():
+    if getattr(qtile, "_systray_autohide_started", False):
+        return
+    qtile._systray_autohide_started = True
+
+    def update_visibility():
+        global _systray_last_active
+
+        screen = qtile.current_screen
+        tray_bar = screen.bottom
+        if not tray_bar:
+            return
+
+        mouse_x, mouse_y = qtile.core.get_mouse_position()
+        trigger_x = screen.x + screen.width - 100
+        trigger_y = screen.y + screen.height - 2
+        in_tray_area = (
+            mouse_x >= trigger_x
+            and mouse_y >= screen.y + screen.height - tray_bar.size
+        )
+        at_reveal_edge = mouse_x >= trigger_x and mouse_y >= trigger_y
+
+        if tray_bar.is_show():
+            if in_tray_area:
+                _systray_last_active = time.monotonic()
+            elif time.monotonic() - _systray_last_active >= 2:
+                tray_bar.show(False)
+        elif at_reveal_edge:
+            tray_bar.show()
+            _systray_last_active = time.monotonic()
+
+        qtile.call_later(0.2, update_visibility)
+
+    qtile.call_later(0.2, update_visibility)
 
 
 @hook.subscribe.client_new

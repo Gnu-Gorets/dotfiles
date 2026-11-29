@@ -43,10 +43,5 @@ run udiskie -t
 gsettings set org.gnome.desktop.interface color-scheme 'prefer-dark' &
 
 
-# Tint2 tray (ONLY system tray)
-if command -v tint2 >/dev/null 2>&1; then
-    sleep 2
-    tint2 -c "$HOME/.config/tint2/tray.tint2rc" &
-    sleep 1
-fi
+# Qtile Systray widget hosts tray icons.
 run copyq
