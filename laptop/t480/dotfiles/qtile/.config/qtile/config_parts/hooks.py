@@ -135,8 +135,7 @@ def systray_autohide():
         trigger_x = screen.x + screen.width - 100
         trigger_y = screen.y + screen.height - 2
         in_tray_area = (
-            mouse_x >= trigger_x
-            and mouse_y >= screen.y + screen.height - tray_bar.size
+            mouse_x >= trigger_x and mouse_y >= screen.y + screen.height - tray_bar.size
         )
         at_reveal_edge = mouse_x >= trigger_x and mouse_y >= trigger_y
 
