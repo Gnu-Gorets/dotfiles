@@ -309,10 +309,20 @@ def read_outcome(page_id: str) -> tuple[str, str]:
         outcome = json.loads(res.stdout)
     except json.JSONDecodeError:
         return "error", (res.stderr or res.stdout).strip() or f"agtermctl exited {res.returncode}"
-    state = outcome.get("outcome", "")
+    state = outcome.get("outcome") if isinstance(outcome, dict) else None
     if state not in ("submitted", "dismissed", "pending"):
         return "error", f"unexpected outcome: {res.stdout.strip()}"
-    return state, outcome.get("value", "")
+    if state != "submitted":
+        return state, ""
+    if res.returncode != 0:
+        return "error", res.stderr.strip() or f"agtermctl exited {res.returncode}"
+    result_page = outcome.get("pageID")
+    if not isinstance(result_page, str) or result_page.casefold() != page_id.casefold():
+        return "error", "submitted result does not match requested page"
+    value = outcome.get("value")
+    if not isinstance(value, str):
+        return "error", "submitted result has no string value"
+    return state, value
 
 
 def exit_for(state: str, text: str) -> int:

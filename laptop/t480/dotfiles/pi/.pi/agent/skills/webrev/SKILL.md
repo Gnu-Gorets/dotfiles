@@ -23,7 +23,11 @@ After safe research, write your provisional backlog plan with known facts and un
 
 Open plan for Submit before implementation. For each unresolved choice between viable options, pin `question` with `options` to its plan block via `--notes`. Omit `multi` for radio buttons. Do not invent choices or present unverified alternatives as facts. Use normal review if no real decision remains.
 
-Record selected options in relevant plan blocks and apply user notes within their edit scope. Reopen revised plan for review. After clean Submit, ask for explicit approval to implement current plan. Cancel stops review. If webrev is unavailable or disallowed, explain why and show plan with unresolved choices in chat. Never treat Submit, choices, cancel, or failure as approval to implement.
+If user requested implementation, announce plan path and say before opening that valid Submit without requested revisions or unresolved decisions starts implementation within shown scope. Keep reviewed snapshot and card definitions until you validate result. Verify plan bytes still match snapshot before acting. In plain mode, require exit `0` and exactly empty stdout. With cards, require exit `0`, valid JSON for reviewed file, no new notes, and valid replies that resolve all required decisions. Verify picks against offered options. Recommendations, ambiguous replies, and missing replies to required cards do not resolve decisions.
+
+On qualifying Submit, record accepted choices without adding scope and start implementation in same turn. Do not reopen just to record displayed choices or ask again in chat. If notes or decisions require plan changes beyond selecting displayed options, apply only authorized plan edits, show diff, and reopen for fresh approval. Stop on concurrent changes and reconcile first.
+
+Plan-only or review-only requests never authorize implementation. If you did not announce Submit effect, get explicit approval before implementing. Cancel stops review. Errors, timeouts, and unverified results do not authorize implementation. If webrev is unavailable or disallowed, show plan and unresolved choices in chat and get explicit approval there before implementing. Do not treat plan approval as permission to publish, commit, or perform operations that require separate consent.
 
 ## Pi execution
 
@@ -33,7 +37,7 @@ Before reporting review opened, require both:
 - `webrev: page <id>` on stderr.
 - matching ID with `state: "loaded"` under target session's `htmlOverlays`.
 
-Check with `agtermctl tree --json`, adding `--window "$AGTERM_WINDOW_ID"` and `--socket "$AGTERM_SOCKET"` when set. If either check fails, read stderr and report failure or unresolved state. Do not claim success based on session creation alone.
+While review is pending, check with `agtermctl tree --json`, adding `--window "$AGTERM_WINDOW_ID"` and `--socket "$AGTERM_SOCKET"` when set. If either check fails, read stderr and report failure or unresolved state. Do not claim success based on session creation alone. Once command returns validated Submit, do not check whether closed page is still loaded.
 
 After Submit, wait for Bash call to exit. Read stdout and exit code before editing. Apply notes only after exit `0`. Start next review after current command exits and edits are saved.
 
@@ -54,7 +58,7 @@ Use cards for questions that need nearby document context, remarks, or explanati
 [{"kind":"question","lines":"7","text":"Which detail should stay?","options":[{"label":"Limits","recommended":true},{"label":"Examples"}]}]
 ```
 
-Pass `--notes /ABSOLUTE/cards.json` to `review`; do not combine with `--fit`. Use nonempty array of cards. Each has `kind` (`question`, `remark`, or `change`), `text`, and `lines` (source line or inclusive range as string, or `null` for file level). Questions require answers before Submit. Questions can accept free text or include `options` with distinct `label` values, optional `description`, and at most one `recommended: true`. Use `multi: true` only with options. Reopen with cards only if there is something to show or ask; otherwise use normal review for rechecking edits.
+Write cards file before launching `review` with `--notes /ABSOLUTE/cards.json`; do not combine with `--fit`. Use nonempty array of cards. Each has `kind` (`question`, `remark`, or `change`), `text`, and `lines` (source line or inclusive range as string, or `null` for file level). Questions require answers before Submit. Questions can accept free text or include `options` with distinct `label` values, optional `description`, and at most one `recommended: true`. Use `multi: true` only with options. Reopen with cards only if there is something to show or ask; otherwise use normal review for rechecking edits.
 
 For `--notes`, parse submitted JSON `{path, notes, replies}` from stdout or recovered result. Require matching canonical file and valid arrays before taking action. `notes` are user annotations with `lines` and `text`; apply edit scope below. Match `replies` by `id` (`A1`, `A2`, etc., in card order) and expected `lines`. Read `picks`, `text`, and optional `none`; do not treat replies as new edit directives. Apply only changes explicitly authorized by user's answer to that question. Do not infer approval from empty replies, malformed JSON, or missing or mismatched IDs. Empty `notes` means no new annotations, not approval of optional cards. After recovery or completion, remove temporary cards and result files you created.
 
