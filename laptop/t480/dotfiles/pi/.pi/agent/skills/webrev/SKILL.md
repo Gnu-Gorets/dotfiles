@@ -40,7 +40,13 @@ Read the exit code and output:
 
 In webrev workflow, answer question annotations in chat. Treat every other annotation as an edit request by default, even when user asked to review file. Apply it; do not only summarize it. Treat task as review-only only when user clearly asks for feedback without edits.
 
-Before editing, reread current file. Preserve unrelated and concurrent edits; if file changed since review opened, stop and reconcile with user before writing. After edits, show relevant diff. Run `git diff -- FILE` only inside Git worktree; otherwise report changed lines. Open file again for review. Stop only after submitted review with no notes.
+## Edit scope
+
+- Read scope from each submitted note header: `## path:7 ( )` covers line 7 only; `## path:7-9 ( )` covers lines 7 through 9, inclusive. Use line numbers from reviewed text. For example, `напиши менее детально` on line 7 shortens only its paragraph, not neighboring blocks. Notes on headings do not cover their sections.
+- `## path (file-level)` has no line anchor. Edit only text clearly identified by that note. Rewrite whole file only if user explicitly requests it. If scope is unclear, anchor is missing or stale, or edit needs to extend beyond its scope, ask before writing. Leave file unchanged while waiting.
+- Reread current file before editing. If it differs from reviewed text, stop and reconcile with user. Use Pi's `edit` with exact replacements limited to approved text, not `write` for scoped changes. Before writing, check that all text outside approved spans stays byte-for-byte unchanged, including whitespace. Resolve all spans against reviewed text before applying any changes so line shifts do not move later edits.
+
+After edits, show relevant diff. Run `git diff -- FILE` only inside Git worktree; otherwise report changed lines. Open file again for review. Stop only after submitted review with no notes.
 
 Do not publish, send, or commit reviewed content unless user separately asks. Review instructions do not technically block those actions.
 
