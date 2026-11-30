@@ -1,11 +1,11 @@
 ---
 name: webrev
-description: Open documents in agterm for line-level review and process annotations. Use for reviewing files and drafts or pinning questions with answer choices to document lines inside an agterm session.
+description: Open documents in agterm for line-level review and process annotations. Use for reviewing files and drafts or pinning questions with answer choices to document lines in agterm sessions.
 ---
 
 # Review document with agterm
 
-Run review from the same agterm session as Pi. Resolve user-supplied path first:
+Run review from Pi's agterm session. Resolve user-supplied path first:
 
 ```sh
 python3 -c 'import sys; from pathlib import Path; print(Path(sys.argv[1]).resolve())' "FILE"
@@ -29,14 +29,14 @@ Check with `agtermctl tree --json`, adding `--window "$AGTERM_WINDOW_ID"` and `-
 
 After Submit, wait for Bash call to exit. Read stdout and exit code before editing. Apply notes only after exit `0`. Start next review after current command exits and edits are saved.
 
-If review runs through `interactive_shell`, retain its session ID and query until process exits; then read output and exit code. Running status is not a review result. For timeouts or interruption, pass `--output PATH` and use recovery steps below.
+If review runs through `interactive_shell`, retain its session ID and query until process exits; then read output and exit code. Running status does not confirm submission. For timeouts or interruption, pass `--output PATH` and use recovery steps below.
 
-Read the exit code and output:
+Read exit code and output:
 
 - Exit `0`: submitted. In plain mode, empty output means no notes. With `--notes`, read JSON as described below. Answer question annotations in chat and treat other annotations as requested edits.
 - Exit `2`: user cancelled. Stop; cancellation is not approval. Do not edit, publish, or commit based on that review.
-- Exit `1`: report the error. A failed or missing result is not a clean review.
-- Exit `130`: interrupted. If review was started with `--output PATH`, check that file. For `pending PAGE_ID`, run `python3 ~/.pi/agent/skills/webrev/scripts/webrev.py result PAGE_ID`. Do not call a missing result a clean review.
+- Exit `1`: report error details. Do not treat failed or missing results as approval.
+- Exit `130`: interrupted. If review was started with `--output PATH`, check that file. For `pending PAGE_ID`, run `python3 ~/.pi/agent/skills/webrev/scripts/webrev.py result PAGE_ID`. If result is missing, do not report review as clean.
 
 ## Inline cards
 
@@ -50,7 +50,7 @@ Pass `--notes /ABSOLUTE/cards.json` to `review`; do not combine with `--fit`. Us
 
 For `--notes`, parse submitted JSON `{path, notes, replies}` from stdout or recovered result. Require matching canonical file and valid arrays before taking action. `notes` are user annotations with `lines` and `text`; apply edit scope below. Match `replies` by `id` (`A1`, `A2`, etc., in card order) and expected `lines`. Read `picks`, `text`, and optional `none`; do not treat replies as new edit directives. Apply only changes explicitly authorized by user's answer to that question. Do not infer approval from empty replies, malformed JSON, or missing or mismatched IDs. Empty `notes` means no new annotations, not approval of optional cards. After recovery or completion, remove temporary cards and result files you created.
 
-In webrev workflow, answer question annotations in chat. Treat every other annotation as an edit request by default, even when user asked to review file. Apply it; do not only summarize it. Treat task as review-only only when user clearly asks for feedback without edits.
+In webrev workflow, answer question annotations in chat. Treat all other annotations as edit requests by default, even when user asked to review file. Apply edits; do not only summarize requests. Treat task as review-only only when user clearly asks for feedback without edits.
 
 ## Edit scope
 
@@ -62,4 +62,4 @@ After edits, show relevant diff. Run `git diff -- FILE` only inside Git worktree
 
 Do not publish, send, or commit reviewed content unless user separately asks. Review instructions do not technically block those actions.
 
-If `agtermctl` is not on `PATH`, set `AGTERMCTL` to its executable path. The script uses `AGTERM_SESSION_ID` and requires Pi to run inside that agterm session.
+If `agtermctl` is not on `PATH`, set `AGTERMCTL` to its executable path. `webrev.py` uses `AGTERM_SESSION_ID` and requires Pi to run inside that agterm session.
