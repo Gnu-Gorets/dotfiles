@@ -1,6 +1,6 @@
 ---
 name: webrev
-description: Open documents in agterm for line-level review and process annotations. Use for reviewing files and drafts or pinning questions with answer choices to document lines in agterm sessions.
+description: Open plans, files, and drafts in agterm for line-level review. Use for plan review before implementation, processing annotations, or pinning questions with answer choices to document lines.
 ---
 
 # Review document with agterm
@@ -16,6 +16,10 @@ Keep resolved path as canonical path throughout review cycle. Pass it to script,
 ```sh
 python3 ~/.pi/agent/skills/webrev/scripts/webrev.py review "/ABSOLUTE/FILE"
 ```
+
+## Plan review
+
+Open each new backlog plan for Submit before implementation. Use normal review if no real decision remains. For each unresolved choice between viable options, pin `question` with `options` to its plan block via `--notes`. Omit `multi` for radio buttons. Do not invent choices. Record selected options in relevant parts of plan and apply user notes within their edit scope. Reopen revised plan for review. After clean Submit, ask for explicit approval to implement current plan. Cancel stops review; if webrev is unavailable or disallowed, explain why and show plan in chat. Never treat Submit, choices, cancel, or failure as approval to implement.
 
 ## Pi execution
 
