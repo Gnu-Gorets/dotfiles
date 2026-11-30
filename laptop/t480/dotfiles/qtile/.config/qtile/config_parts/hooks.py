@@ -1,6 +1,7 @@
 import contextlib
 import os
 import subprocess
+import time
 
 from libqtile import hook, qtile
 from libqtile.backend.x11.window import Window
@@ -119,6 +120,10 @@ def _should_show_systray(group):
     )
 
 
+_systray_last_active = time.monotonic()
+_systray_was_eligible = False
+
+
 @hook.subscribe.startup
 def systray_autohide():
     if getattr(qtile, "_systray_autohide_started", False):
@@ -126,14 +131,41 @@ def systray_autohide():
     qtile._systray_autohide_started = True
 
     def update_visibility():
+        global _systray_last_active, _systray_was_eligible
+
         screen = qtile.current_screen
         tray_bar = screen.bottom
         if not tray_bar:
             return
 
-        should_show = _should_show_systray(screen.group)
-        if tray_bar.is_show() != should_show:
-            tray_bar.show(should_show)
+        eligible = _should_show_systray(screen.group)
+        if not eligible:
+            if tray_bar.is_show():
+                tray_bar.show(False)
+            _systray_was_eligible = False
+        elif not _systray_was_eligible:
+            tray_bar.show()
+            _systray_last_active = time.monotonic()
+            _systray_was_eligible = True
+        else:
+            mouse_x, mouse_y = qtile.core.get_mouse_position()
+            trigger_x = screen.x + screen.width - 100
+            trigger_y = screen.y + screen.height - 2
+            in_tray_area = (
+                mouse_x >= trigger_x
+                and mouse_y >= screen.y + screen.height - tray_bar.size
+            )
+            at_reveal_edge = mouse_x >= trigger_x and mouse_y >= trigger_y
+
+            if tray_bar.is_show():
+                if in_tray_area:
+                    _systray_last_active = time.monotonic()
+                elif time.monotonic() - _systray_last_active >= 2:
+                    tray_bar.show(False)
+            elif at_reveal_edge:
+                tray_bar.show()
+                _systray_last_active = time.monotonic()
+
         qtile.call_later(0.2, update_visibility)
 
     qtile.call_later(0.2, update_visibility)
