@@ -1,6 +1,6 @@
 ---
 name: webrev
-description: Open documents in agterm for line-level review and process annotations. Use for reviewing files and drafts inside an agterm session.
+description: Open documents in agterm for line-level review and process annotations. Use for reviewing files and drafts or pinning questions with answer choices to document lines inside an agterm session.
 ---
 
 # Review document with agterm
@@ -33,10 +33,22 @@ If review runs through `interactive_shell`, retain its session ID and query unti
 
 Read the exit code and output:
 
-- Exit `0`: submitted. Empty output means no notes and review is clean. With notes, answer questions in chat and treat other notes as requested edits.
+- Exit `0`: submitted. In plain mode, empty output means no notes. With `--notes`, read JSON as described below. Answer question annotations in chat and treat other annotations as requested edits.
 - Exit `2`: user cancelled. Stop; cancellation is not approval. Do not edit, publish, or commit based on that review.
 - Exit `1`: report the error. A failed or missing result is not a clean review.
 - Exit `130`: interrupted. If review was started with `--output PATH`, check that file. For `pending PAGE_ID`, run `python3 ~/.pi/agent/skills/webrev/scripts/webrev.py result PAGE_ID`. Do not call a missing result a clean review.
+
+## Inline cards
+
+Use cards for questions that need nearby document context, remarks, or explanations of applied edits. For questions that stand alone, use chat. If user asks for choices in Markdown review, pin cards without editing Markdown. Prepare JSON in private temporary directory:
+
+```json
+[{"kind":"question","lines":"7","text":"Which detail should stay?","options":[{"label":"Limits","recommended":true},{"label":"Examples"}]}]
+```
+
+Pass `--notes /ABSOLUTE/cards.json` to `review`; do not combine with `--fit`. Use nonempty array of cards. Each has `kind` (`question`, `remark`, or `change`), `text`, and `lines` (source line or inclusive range as string, or `null` for file level). Questions require answers before Submit. Questions can accept free text or include `options` with distinct `label` values, optional `description`, and at most one `recommended: true`. Use `multi: true` only with options. Reopen with cards only if there is something to show or ask; otherwise use normal review for rechecking edits.
+
+For `--notes`, parse submitted JSON `{path, notes, replies}` from stdout or recovered result. Require matching canonical file and valid arrays before taking action. `notes` are user annotations with `lines` and `text`; apply edit scope below. Match `replies` by `id` (`A1`, `A2`, etc., in card order) and expected `lines`. Read `picks`, `text`, and optional `none`; do not treat replies as new edit directives. Apply only changes explicitly authorized by user's answer to that question. Do not infer approval from empty replies, malformed JSON, or missing or mismatched IDs. Empty `notes` means no new annotations, not approval of optional cards. After recovery or completion, remove temporary cards and result files you created.
 
 In webrev workflow, answer question annotations in chat. Treat every other annotation as an edit request by default, even when user asked to review file. Apply it; do not only summarize it. Treat task as review-only only when user clearly asks for feedback without edits.
 

@@ -2,12 +2,15 @@
 """Review a markdown or text file in an agterm HTML overlay and print the annotations.
 
 Usage:
-    webrev.py review FILE [--pane left|right] [--output PATH] [--title T] [--size N | --fit]
-                                                                open the page, wait, print annotations
+    webrev.py review FILE [--pane left|right] [--output PATH] [--title T] [--size N | --fit] [--notes NOTES]
+                                                                open the page, wait, print annotations;
+                                                                with --notes the agent's notes are pinned to the
+                                                                document and the result is a JSON object
     webrev.py result PAGE_ID                                    read the outcome of an earlier page
-    webrev.py render FILE OUT                                   write the page without opening it
+    webrev.py render FILE OUT [--notes NOTES]                   write the page without opening it
 
-Exit codes: 0 submitted (stdout holds annotations, empty when none), 2 dismissed, 1 error or pending.
+Exit codes: 0 submitted (stdout holds annotations, empty when none; with --notes a JSON object whose lists are
+empty when none), 2 dismissed, 1 error or pending.
 """
 
 from __future__ import annotations
@@ -17,13 +20,14 @@ import html
 import json
 import math
 import os
+import re
 import signal
 import subprocess
 import sys
 import tempfile
 import time
 import uuid
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import NoReturn
 
@@ -33,6 +37,9 @@ HIGHLIGHT = ASSETS / "highlight-11.11.1.min.js"
 TEMPLATE = ASSETS / "page.html"
 MARKDOWN_EXT = {".md", ".markdown", ".mdx"}
 STYLES = ("", "terminal")
+NOTE_KINDS = ("question", "remark", "change")
+NOTE_KEYS = {"kind", "text", "lines", "options", "multi"}
+NOTE_LINES = re.compile(r"(\d+)(?:-(\d+))?")
 PANES = ("left", "right", "scratch")
 POLL_SECONDS = 1.0
 # how often a pending page looks at its session, and how long an active mark must stand still before it is replaced
@@ -53,6 +60,17 @@ POINTS_REFUSED = "--width/--height are not supported for an overlay"
 
 
 @dataclass
+class AgentNote:
+    id: str
+    kind: str
+    text: str
+    # [first, last] source line, [] for a file-level note
+    lines: list[int]
+    options: list[dict] = field(default_factory=list)
+    multi: bool = False
+
+
+@dataclass
 class PageData:
     path: str
     kind: str
@@ -61,6 +79,7 @@ class PageData:
     sidebar_shift: float = 0.0
     title: str = ""
     style: str = ""
+    agent_notes: list[AgentNote] = field(default_factory=list)
 
 
 @dataclass
@@ -70,6 +89,7 @@ class ReviewOptions:
     title: str = ""
     size: int = 95
     fit: bool = False
+    notes: Path | None = None
 
 
 def display_path(path: Path) -> str:
@@ -89,9 +109,7 @@ def agterm_settings() -> Path:
 def sidebar_shift(settings: Path) -> float:
     """Mirror agterm's sidebar tint formula."""
     try:
-        strength = json.loads(settings.read_text(encoding="utf-8")).get(
-            "sidebarBackgroundShift", 5
-        )
+        strength = json.loads(settings.read_text(encoding="utf-8")).get("sidebarBackgroundShift", 5)
         return (min(10, max(0, int(strength))) - 5) * 0.06
     except (OSError, ValueError, TypeError, AttributeError):
         return 0.0
@@ -101,9 +119,7 @@ def page_style() -> str:
     """Return the page look from WEBREV_STYLE: empty for the default, "terminal" for the flat revdiff-like one."""
     style = os.environ.get("WEBREV_STYLE", "")
     if style not in STYLES:
-        raise ValueError(
-            f"WEBREV_STYLE={style!r} is not supported, use terminal or leave it unset"
-        )
+        raise ValueError(f"WEBREV_STYLE={style!r} is not supported, use terminal or leave it unset")
     return style
 
 
@@ -130,19 +146,85 @@ def doc_kind(file: Path) -> str:
     return "markdown" if file.suffix.lower() in MARKDOWN_EXT else "text"
 
 
-def render(file: Path, out: Path, title: str = "") -> None:
+def parse_note(nid: str, item: object, count: int) -> AgentNote:
+    """Validate one notes-file item against a document of count lines; errors are ValueError naming nid."""
+    def bad(msg: str) -> ValueError:
+        return ValueError(f"{nid}: {msg}")
+    if not isinstance(item, dict):
+        raise bad("must be an object")
+    if extra := sorted(set(item) - NOTE_KEYS):
+        raise bad(f"unknown key {extra[0]}")
+    for key in ("kind", "text", "lines"):
+        if key not in item:
+            raise bad(f"missing {key}")
+    kind, text, lines = item["kind"], item["text"], item["lines"]
+    if kind not in NOTE_KINDS:
+        raise bad("kind must be question, remark or change")
+    if not isinstance(text, str) or not text.strip():
+        raise bad("text must be a non-blank string")
+    span: list[int] = []
+    if lines is not None:
+        m = NOTE_LINES.fullmatch(lines) if isinstance(lines, str) else None
+        if not m:
+            raise bad('lines must be "N", "N-M" or null')
+        first, last = int(m.group(1)), int(m.group(2) or m.group(1))
+        if not 1 <= first <= last <= count:
+            raise bad(f"lines {lines} is outside 1..{count}")
+        span = [first, last]
+    options: list[dict] = []
+    if "options" in item:
+        if kind != "question":
+            raise bad("options need kind question")
+        if not isinstance(item["options"], list) or not item["options"]:
+            raise bad("options must be a non-empty array")
+        for opt in item["options"]:
+            if not isinstance(opt, dict):
+                raise bad("each option must be an object")
+            if extra := sorted(set(opt) - {"label", "description", "recommended"}):
+                raise bad(f"unknown option key {extra[0]}")
+            label, desc = opt.get("label"), opt.get("description", "")
+            if not isinstance(label, str) or not label.strip():
+                raise bad("option label must be a non-blank string")
+            if not isinstance(desc, str):
+                raise bad("option description must be a string")
+            if any(o["label"] == label for o in options):
+                raise bad(f"duplicate option label {label}")
+            rec = opt.get("recommended", False)
+            if not isinstance(rec, bool):
+                raise bad("option recommended must be true or false")
+            if rec and any(o.get("recommended") for o in options):
+                raise bad("only one option can be recommended")
+            options.append({"label": label, "description": desc, **({"recommended": True} if rec else {})})
+    multi = item.get("multi", False)
+    if "multi" in item and not options:
+        raise bad("multi needs options")
+    if not isinstance(multi, bool):
+        raise bad("multi must be true or false")
+    return AgentNote(nid, kind, text, span, options, multi)
+
+
+def load_notes(path: Path, source: str) -> list[AgentNote]:
+    """Read and validate the agent's notes file for a document; ids follow the array order."""
+    try:
+        items = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        raise ValueError(f"notes {path}: {e}") from e
+    if not isinstance(items, list) or not items:
+        raise ValueError(f"notes {path}: must be a non-empty JSON array")
+    count = len(fit_lines(source)) if source else 0
+    try:
+        return [parse_note(f"A{i + 1}", item, count) for i, item in enumerate(items)]
+    except ValueError as e:
+        raise ValueError(f"notes {path}: {e}") from e
+
+
+def render(file: Path, out: Path, title: str = "", notes: Path | None = None) -> None:
     """Write the review page for file to out."""
     source = file.read_text(encoding="utf-8")
+    agent_notes = load_notes(notes, source) if notes else []
     kind = doc_kind(file)
-    data = PageData(
-        display_path(file),
-        kind,
-        source,
-        uuid.uuid4().hex,
-        sidebar_shift(agterm_settings()),
-        title,
-        page_style(),
-    )
+    data = PageData(display_path(file), kind, source, uuid.uuid4().hex, sidebar_shift(agterm_settings()), title, page_style(),
+                    agent_notes)
     out.write_text(build_page(data), encoding="utf-8")
 
 
@@ -173,9 +255,7 @@ def fit_size(source: str) -> tuple[int, int]:
 def page_zoom(page_id: str) -> float:
     try:
         win = os.environ.get("AGTERM_WINDOW_ID")
-        tree = json.loads(
-            agtermctl("tree", "--json", *(["--window", win] if win else [])).stdout
-        )
+        tree = json.loads(agtermctl("tree", "--json", *(["--window", win] if win else [])).stdout)
     except json.JSONDecodeError:
         return 1.0
     nodes = [tree]
@@ -187,11 +267,7 @@ def page_zoom(page_id: str) -> float:
         if not isinstance(node, dict):
             continue
         for page in node.get("htmlOverlays") or []:
-            if (
-                isinstance(page, dict)
-                and page.get("id") == page_id
-                and isinstance(page.get("zoom"), (int, float))
-            ):
+            if isinstance(page, dict) and page.get("id") == page_id and isinstance(page.get("zoom"), (int, float)):
                 return float(page["zoom"])
         nodes.extend(node.values())
     return 1.0
@@ -202,24 +278,10 @@ def zoom_fit(page_id: str, session: str, width: int, height: int) -> None:
     zoom = page_zoom(page_id)
     if zoom <= 0 or zoom == 1:
         return
-    res = agtermctl(
-        "session",
-        "overlay",
-        "resize",
-        "--size-percent",
-        "95",
-        "--width",
-        str(math.ceil(width * zoom)),
-        "--height",
-        str(math.ceil(height * zoom)),
-        "--target",
-        session,
-    )
+    res = agtermctl("session", "overlay", "resize", "--size-percent", "95", "--width", str(math.ceil(width * zoom)),
+                    "--height", str(math.ceil(height * zoom)), "--target", session)
     if res.returncode != 0:
-        print(
-            f"webrev: zoom resize failed: {(res.stderr or res.stdout).strip()}",
-            file=sys.stderr,
-        )
+        print(f"webrev: zoom resize failed: {(res.stderr or res.stdout).strip()}", file=sys.stderr)
 
 
 def agtermctl(*args: str) -> subprocess.CompletedProcess[str]:
@@ -246,9 +308,7 @@ def read_outcome(page_id: str) -> tuple[str, str]:
     try:
         outcome = json.loads(res.stdout)
     except json.JSONDecodeError:
-        return "error", (
-            res.stderr or res.stdout
-        ).strip() or f"agtermctl exited {res.returncode}"
+        return "error", (res.stderr or res.stdout).strip() or f"agtermctl exited {res.returncode}"
     state = outcome.get("outcome", "")
     if state not in ("submitted", "dismissed", "pending"):
         return "error", f"unexpected outcome: {res.stdout.strip()}"
@@ -267,7 +327,8 @@ def exit_for(state: str, text: str) -> int:
 def write_backup(path: Path, state: str, text: str) -> None:
     """Write an outcome to the backup file: annotations as-is, otherwise a "pending <id>" or "dismissed" line.
 
-    Annotations always start with "## " or are empty, so the three forms cannot be mistaken for each other.
+    Annotations always start with "## " or are empty, and a --notes result is a JSON object starting with "{",
+    so the forms cannot be mistaken for each other.
     """
     body = text if state == "submitted" else f"{state} {text}".strip() + "\n"
     tmp = path.with_name(path.name + ".tmp")
@@ -291,9 +352,7 @@ def active_since(session: str, pane: str) -> object:
     """Return when this pane's active mark was last written, or None when the session shows anything else."""
     window = os.environ.get("AGTERM_WINDOW_ID")
     try:
-        tree = json.loads(
-            agtermctl("tree", "--json", *(["--window", window] if window else [])).stdout
-        )
+        tree = json.loads(agtermctl("tree", "--json", *(["--window", window] if window else [])).stdout)
     except json.JSONDecodeError:
         return None
     node = session_node(tree, session)
@@ -303,14 +362,7 @@ def active_since(session: str, pane: str) -> object:
     if token := os.environ.get("AGTERM_PANE_ID"):
         # the status write resolves the token to the pane's present role, which a swap changes
         surfaces = node.get("surfaces") or []
-        role = next(
-            (
-                s.get("kind")
-                for s in surfaces
-                if isinstance(s, dict) and s.get("paneID") == token
-            ),
-            None,
-        )
+        role = next((s.get("kind") for s in surfaces if isinstance(s, dict) and s.get("paneID") == token), None)
     return node.get("statusChangedAt") if role == (node.get("statusPane") or "left") else None
 
 
@@ -350,27 +402,13 @@ def wait_outcome(page_id: str, session: str, pane: str) -> tuple[str, str]:
 def review(file: Path, opts: ReviewOptions) -> int:
     session = os.environ.get("AGTERM_SESSION_ID")
     if not session:
-        print(
-            "webrev: AGTERM_SESSION_ID is not set; it names the agterm session to open the page in",
-            file=sys.stderr,
-        )
+        print("webrev: AGTERM_SESSION_ID is not set; it names the agterm session to open the page in", file=sys.stderr)
         return 1
     workdir = Path(tempfile.gettempdir()) / "webrev"
     workdir.mkdir(exist_ok=True)
     page_file = workdir / f"{uuid.uuid4().hex}.html"
-    render(file, page_file, opts.title)
-    cmd = [
-        "session",
-        "overlay",
-        "open",
-        "--html",
-        str(page_file),
-        "--chromeless",
-        "--js",
-        "--target",
-        session,
-        "--json",
-    ]
+    render(file, page_file, opts.title, opts.notes)
+    cmd = ["session", "overlay", "open", "--html", str(page_file), "--chromeless", "--js", "--target", session, "--json"]
     # agterm refuses --size-percent with --pane, a pane overlay is always full; it takes points only with a percent
     points = bool(opts.fit and not opts.pane)
     if opts.pane:
@@ -384,13 +422,10 @@ def review(file: Path, opts: ReviewOptions) -> int:
     # agterm before 0.40.0 refuses point sizes for a session shown on another Mac; the page falls back to 95%
     if res.returncode != 0 and points and failure_text(res).startswith(POINTS_REFUSED):
         points = False
-        del cmd[cmd.index("--width") : cmd.index("--height") + 2]
+        del cmd[cmd.index("--width"):cmd.index("--height") + 2]
         res = agtermctl(*cmd)
     if res.returncode != 0:
-        print(
-            f"webrev: overlay open failed: {(res.stderr or res.stdout).strip()}",
-            file=sys.stderr,
-        )
+        print(f"webrev: overlay open failed: {(res.stderr or res.stdout).strip()}", file=sys.stderr)
         page_file.unlink(missing_ok=True)
         return 1
     page_id = json.loads(res.stdout)["result"]["pageID"]
@@ -399,9 +434,7 @@ def review(file: Path, opts: ReviewOptions) -> int:
         zoom_fit(page_id, session, width, height)
     if opts.output:
         write_backup(opts.output, "pending", page_id)
-    state, text = wait_outcome(
-        page_id, session, opts.pane or os.environ.get("AGTERM_PANE", "")
-    )
+    state, text = wait_outcome(page_id, session, opts.pane or os.environ.get("AGTERM_PANE", ""))
     # the file backs theme reloads while the page is up, so a killed waiter or a failed read leaves it
     if state in ("submitted", "dismissed"):
         page_file.unlink(missing_ok=True)
@@ -437,44 +470,32 @@ def main() -> int:
     p_review = sub.add_parser("review", help="open the page and wait for annotations")
     p_review.add_argument("file", type=Path)
     p_review.add_argument("--pane", choices=["left", "right"])
-    p_review.add_argument(
-        "--output", type=Path, help="backup file for the outcome, read when the waiter gave up"
-    )
-    p_review.add_argument(
-        "--title",
-        default="",
-        help="header title instead of the file name, for generated content",
-    )
-    p_review.add_argument(
-        "--size", type=size_percent, help="overlay size in percent, 1..100 (default 95)"
-    )
-    p_review.add_argument(
-        "--fit",
-        action="store_true",
-        help="size the overlay for a short draft: as wide as its longest line within 60..100 columns, as tall as its text",
-    )
+    p_review.add_argument("--output", type=Path, help="backup file for the outcome, read when the waiter gave up")
+    p_review.add_argument("--title", default="", help="header title instead of the file name, for generated content")
+    p_review.add_argument("--size", type=size_percent, help="overlay size in percent, 1..100 (default 95)")
+    p_review.add_argument("--fit", action="store_true", help="size the overlay for a short draft: as wide as its longest line within 60..100 columns, as tall as its text")
+    p_review.add_argument("--notes", type=Path, help="agent notes file (JSON) pinned to the document; the result becomes JSON")
     p_result = sub.add_parser("result", help="read the outcome of an earlier page")
     p_result.add_argument("page_id")
     p_render = sub.add_parser("render", help="write the page without opening it")
     p_render.add_argument("file", type=Path)
     p_render.add_argument("out", type=Path)
     p_render.add_argument("--title", default="")
+    p_render.add_argument("--notes", type=Path)
     args = parser.parse_args()
     if args.cmd == "review" and args.fit and (args.size is not None or args.pane):
-        print(
-            "webrev: --fit sizes the overlay itself and cannot be combined with --size or --pane",
-            file=sys.stderr,
-        )
+        print("webrev: --fit sizes the overlay itself and cannot be combined with --size or --pane", file=sys.stderr)
+        return 1
+    if args.cmd == "review" and args.fit and args.notes:
+        print("webrev: --fit sizes the overlay from the document alone and cannot be combined with --notes", file=sys.stderr)
         return 1
     try:
         if args.cmd == "review":
             size = 95 if args.size is None else args.size
-            return review(
-                args.file, ReviewOptions(args.pane, args.output, args.title, size, args.fit)
-            )
+            return review(args.file, ReviewOptions(args.pane, args.output, args.title, size, args.fit, args.notes))
         if args.cmd == "result":
             return result(args.page_id)
-        render(args.file, args.out, args.title)
+        render(args.file, args.out, args.title, args.notes)
         return 0
     except (OSError, ValueError, KeyError) as e:
         print(f"webrev: {e}", file=sys.stderr)
