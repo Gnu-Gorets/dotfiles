@@ -120,8 +120,17 @@ def _should_show_systray(group):
     )
 
 
-_systray_last_active = time.monotonic()
-_systray_was_eligible = False
+def _systray_visibility(eligible, hovered, visible, last_active, now):
+    if not eligible:
+        return False, None
+    if hovered:
+        return True, now
+    if visible and last_active is not None and now - last_active < 2:
+        return True, last_active
+    return False, None
+
+
+_systray_last_active = None
 
 
 @hook.subscribe.startup
@@ -138,33 +147,18 @@ def systray_autohide():
         if not tray_bar:
             return
 
-        eligible = _should_show_systray(screen.group)
-        if not eligible:
-            if tray_bar.is_show():
-                tray_bar.show(False)
-            _systray_was_eligible = False
-        elif not _systray_was_eligible:
-            tray_bar.show()
-            _systray_last_active = time.monotonic()
-            _systray_was_eligible = True
-        else:
-            mouse_x, mouse_y = qtile.core.get_mouse_position()
-            trigger_x = screen.x + screen.width - 100
-            trigger_y = screen.y + screen.height - 2
-            in_tray_area = (
-                mouse_x >= trigger_x
-                and mouse_y >= screen.y + screen.height - tray_bar.size
-            )
-            at_reveal_edge = mouse_x >= trigger_x and mouse_y >= trigger_y
-
-            if tray_bar.is_show():
-                if in_tray_area:
-                    _systray_last_active = time.monotonic()
-                elif time.monotonic() - _systray_last_active >= 2:
-                    tray_bar.show(False)
-            elif at_reveal_edge:
-                tray_bar.show()
-                _systray_last_active = time.monotonic()
+        now = time.monotonic()
+        mouse_y = qtile.core.get_mouse_position()[1]
+        hovered = mouse_y >= screen.y + screen.height - tray_bar.size
+        should_show, _systray_last_active = _systray_visibility(
+            _should_show_systray(screen.group),
+            hovered,
+            tray_bar.is_show(),
+            _systray_last_active,
+            now,
+        )
+        if tray_bar.is_show() != should_show:
+            tray_bar.show(should_show)
 
         qtile.call_later(0.2, update_visibility)
 
