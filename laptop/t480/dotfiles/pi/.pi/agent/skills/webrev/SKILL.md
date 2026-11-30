@@ -19,7 +19,11 @@ python3 ~/.pi/agent/skills/webrev/scripts/webrev.py review "/ABSOLUTE/FILE"
 
 ## Plan review
 
-Open each new backlog plan for Submit before implementation. Use normal review if no real decision remains. For each unresolved choice between viable options, pin `question` with `options` to its plan block via `--notes`. Omit `multi` for radio buttons. Do not invent choices. Record selected options in relevant parts of plan and apply user notes within their edit scope. Reopen revised plan for review. After clean Submit, ask for explicit approval to implement current plan. Cancel stops review; if webrev is unavailable or disallowed, explain why and show plan in chat. Never treat Submit, choices, cancel, or failure as approval to implement.
+After safe research, write your provisional backlog plan with known facts and unresolved decisions. Do not call `ask_user` before review for choices you can put in that draft, including scope choices. Ask first only if missing information prevents meaningful drafting.
+
+Open plan for Submit before implementation. For each unresolved choice between viable options, pin `question` with `options` to its plan block via `--notes`. Omit `multi` for radio buttons. Do not invent choices or present unverified alternatives as facts. Use normal review if no real decision remains.
+
+Record selected options in relevant plan blocks and apply user notes within their edit scope. Reopen revised plan for review. After clean Submit, ask for explicit approval to implement current plan. Cancel stops review. If webrev is unavailable or disallowed, explain why and show plan with unresolved choices in chat. Never treat Submit, choices, cancel, or failure as approval to implement.
 
 ## Pi execution
 
