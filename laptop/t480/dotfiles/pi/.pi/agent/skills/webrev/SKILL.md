@@ -17,7 +17,19 @@ Keep resolved path as canonical path throughout review cycle. Pass it to script,
 python3 ~/.pi/agent/skills/webrev/scripts/webrev.py review "/ABSOLUTE/FILE"
 ```
 
-Keep command in foreground and wait for result. Do not start second review while one is open.
+## Pi execution
+
+Run review with Pi's normal `bash` tool as foreground command and set timeout long enough for user review. Page handles user input, so command needs no shell TTY. Do not wrap review in `interactive_shell`: it returns `sessionId` before command exits. Running session does not prove page opened or notes arrived.
+
+Before reporting review opened, require both:
+- `webrev: page <id>` on stderr.
+- matching ID with `state: "loaded"` under target session's `htmlOverlays`.
+
+Check with `agtermctl tree --json`, adding `--window "$AGTERM_WINDOW_ID"` and `--socket "$AGTERM_SOCKET"` when set. If either check fails, read stderr and report failure or unresolved state. Do not claim success based on session creation alone.
+
+After Submit, wait for Bash call to exit. Read stdout and exit code before editing. Apply notes only after exit `0`. Start next review after current command exits and edits are saved.
+
+If review runs through `interactive_shell`, retain its session ID and query until process exits; then read output and exit code. Running status is not a review result. For timeouts or interruption, pass `--output PATH` and use recovery steps below.
 
 Read the exit code and output:
 
