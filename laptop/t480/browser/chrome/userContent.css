@@ -1,0 +1,17 @@
+@-moz-document url-prefix("moz-extension://7bc3d608-e5ff-4863-b769-cf56535fcc0c/sidebar/sidebar.html") {
+  #root {
+    --tabs-margin: 0px !important;
+    --tabs-indent: 0px !important;
+  }
+
+  .Tab .fav {
+    left: 5px !important;
+    margin-left: 0 !important;
+  }
+
+  @media (max-width: 35px) {
+    .Tab .t-box {
+      visibility: hidden !important;
+    }
+  }
+}
