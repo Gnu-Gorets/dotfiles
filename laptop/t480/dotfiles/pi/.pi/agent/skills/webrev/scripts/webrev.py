@@ -759,18 +759,30 @@ def failure_text(res: subprocess.CompletedProcess[str]) -> str:
 
 
 def read_outcome(page_id: str) -> tuple[str, str]:
-    """Return (state, text): submitted with the annotations, dismissed, pending, or error with its message."""
+    """Return (state, text): submitted with annotations, dismissed, pending, or error with its message."""
     res = agtermctl("session", "overlay", "result", "--page", page_id)
     try:
         outcome = json.loads(res.stdout)
     except json.JSONDecodeError:
-        return "error", (
-            res.stderr or res.stdout
-        ).strip() or f"agtermctl exited {res.returncode}"
-    state = outcome.get("outcome", "")
-    if state not in ("submitted", "dismissed", "pending"):
+        return "error", (res.stderr or res.stdout).strip() or f"agtermctl exited {res.returncode}"
+    if not isinstance(outcome, dict):
         return "error", f"unexpected outcome: {res.stdout.strip()}"
-    return state, outcome.get("value", "")
+    state = outcome.get("outcome")
+    if state not in ("submitted", "dismissed", "pending"):
+        message = outcome.get("error")
+        return "error", message if isinstance(message, str) else f"unexpected outcome: {res.stdout.strip()}"
+    expected_code = {"submitted": 0, "dismissed": 2, "pending": 1}[state]
+    if res.returncode != expected_code:
+        return "error", (res.stderr or "").strip() or f"agtermctl exited {res.returncode} for {state} outcome"
+    result_page = outcome.get("pageID")
+    if not isinstance(result_page, str) or result_page.casefold() != page_id.casefold():
+        return "error", "outcome does not match requested page"
+    value = outcome.get("value")
+    if state == "submitted" and not isinstance(value, str):
+        return "error", "submitted result has no string value"
+    if value is not None and not isinstance(value, str):
+        return "error", "outcome value is not a string"
+    return state, value if state == "submitted" else ""
 
 
 def exit_for(state: str, text: str) -> int:

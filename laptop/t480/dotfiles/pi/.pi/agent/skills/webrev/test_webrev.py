@@ -162,13 +162,13 @@ class TestOutcome(unittest.TestCase):
         cases = [
             (
                 0,
-                '{"outcome":"submitted","value":"## a.md:1 ( )\\nx\\n"}',
+                '{"pageID":"id","outcome":"submitted","value":"notes"}',
                 "",
-                ("submitted", "## a.md:1 ( )\nx\n"),
+                ("submitted", "notes"),
             ),
-            (0, '{"outcome":"submitted","value":""}', "", ("submitted", "")),
-            (2, '{"outcome":"dismissed"}', "", ("dismissed", "")),
-            (1, '{"outcome":"pending"}', "", ("pending", "")),
+            (0, '{"pageID":"id","outcome":"submitted","value":""}', "", ("submitted", "")),
+            (2, '{"pageID":"id","outcome":"dismissed"}', "", ("dismissed", "")),
+            (1, '{"pageID":"id","outcome":"pending"}', "", ("pending", "")),
             (1, "", "error: no such page", ("error", "error: no such page")),
             (
                 0,
@@ -181,9 +181,33 @@ class TestOutcome(unittest.TestCase):
             with mock.patch.object(webrev, "agtermctl", return_value=done(rc, out, err)):
                 self.assertEqual(webrev.read_outcome("id"), want)
 
+    def test_read_outcome_rejects_invalid_results(self) -> None:
+        cases = [
+            (0, "null", "", "unexpected outcome"),
+            (0, "[]", "", "unexpected outcome"),
+            (0, '{"error":"page vanished"}', "", "page vanished"),
+            (1, '{"pageID":"id","outcome":"submitted","value":""}', "", "exited 1"),
+            (0, '{"pageID":"id","outcome":"dismissed"}', "", "exited 0"),
+            (0, '{"pageID":"id","outcome":"pending"}', "", "exited 0"),
+            (0, '{"pageID":"other","outcome":"submitted","value":"x"}', "", "requested page"),
+            (0, '{"outcome":"submitted","value":"x"}', "", "requested page"),
+            (0, '{"pageID":"id","outcome":"submitted"}', "", "string value"),
+            (0, '{"pageID":"id","outcome":"submitted","value":7}', "", "string value"),
+            (2, '{"pageID":"id","outcome":"dismissed","value":7}', "", "not a string"),
+            (1, '{"pageID":"id","outcome":"pending","value":[]}', "", "not a string"),
+            (1, "", "error: no such page", "error: no such page"),
+            (1, "", "", "agtermctl exited 1"),
+            (0, "not json", "diagnostic", "diagnostic"),
+        ]
+        for rc, out, err, message in cases:
+            with mock.patch.object(webrev, "agtermctl", return_value=done(rc, out, err)):
+                state, text = webrev.read_outcome("id")
+            self.assertEqual(state, "error", (rc, out, err))
+            self.assertIn(message, text, (rc, out, err))
+
     def test_wait_outcome_blinks_then_restores(self) -> None:
-        pending = done(1, '{"outcome":"pending"}')
-        submitted = done(0, '{"outcome":"submitted","value":""}')
+        pending = done(1, '{"pageID":"id","outcome":"pending"}')
+        submitted = done(0, '{"pageID":"id","outcome":"submitted","value":""}')
         cases = (
             ("right", {}, ["--pane", "right"]),
             ("", {}, []),
@@ -225,8 +249,8 @@ class TestOutcome(unittest.TestCase):
                 )
             if args[1] == "overlay":
                 if next(results) == 60:
-                    return done(0, '{"outcome":"submitted","value":""}')
-                return done(1, '{"outcome":"pending"}')
+                    return done(0, '{"pageID":"id","outcome":"submitted","value":""}')
+                return done(1, '{"pageID":"id","outcome":"pending"}')
             return done()
 
         env = {"AGTERM_WINDOW_ID": "W1", **({"AGTERM_PANE_ID": token} if token else {})}
@@ -314,7 +338,7 @@ class TestOutcome(unittest.TestCase):
         def ctl(*args: str) -> subprocess.CompletedProcess[str]:
             if args[1] == "overlay":
                 os.kill(os.getpid(), signal.SIGTERM)
-                return done(1, '{"outcome":"pending"}')
+                return done(1, '{"pageID":"id","outcome":"pending"}')
             return done()
 
         with (
@@ -936,7 +960,7 @@ class TestNotes(unittest.TestCase):
     def test_result_passes_json_result(self) -> None:
         value = '{"path": "a.md", "notes": [], "replies": []}'
         out = io.StringIO()
-        reply = done(0, json.dumps({"outcome": "submitted", "value": value}))
+        reply = done(0, json.dumps({"pageID": "P", "outcome": "submitted", "value": value}))
         with (
             mock.patch.object(webrev, "agtermctl", return_value=reply),
             mock.patch("sys.stdout", out),
