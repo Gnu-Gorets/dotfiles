@@ -56,6 +56,18 @@ Read exit code and output:
 - Exit `1`: report error details. Do not treat failed or missing results as approval.
 - Exit `130`: interrupted. If review was started with `--output PATH`, check that file. For `pending PAGE_ID`, run `python3 ~/.pi/agent/skills/webrev/scripts/webrev.py result PAGE_ID`. If result is missing, do not report review as clean.
 
+## Requirements and recovery
+
+Supported baseline (upstream cookbook): Python 3.9+; standard library only. Source reviews need agterm 0.35.0+; `--fit` needs 0.38.1+.
+
+Close any existing HTML page or program overlay in session slot before review. Webrev replaces HUD and cannot open over another program overlay.
+
+Markdown images may load from linked URLs, including network URLs. No-network guarantee applies only to `--render`.
+
+Pass unique, fresh `--output PATH` when recovery matters. If waiter is killed, page HTML can remain under `$TMPDIR/webrev`; cleanup is not automatic. Agterm retains only 32 finished page outcomes. Completed `--output` files remain available after outcome history expires.
+
+In shared agterm sessions, page may open on another peer. If page is missing, check peer. Taking lead back may reload page and lose unsent notes; submit saved notes first.
+
 ## Rendered HTML review
 
 Use `--render` to review `.html` or `.htm` files as static previews instead of source text:
@@ -67,6 +79,18 @@ python3 ~/.pi/agent/skills/webrev/scripts/webrev.py review "/ABSOLUTE/PAGE.html"
 Scripts do not run and preview makes no network requests. Remote images, fonts, stylesheets and frames do not load; inline CSS and `data:` images and fonts work. Text cannot be selected, links are not followed, hover effects are absent, and `<details>` elements are open. Preview removes tags that could trigger loading or redirects, including `base`, `model`, meta refresh and link hints. It also removes those tags when shown as source text. Embedded `srcdoc` frames appear empty. If dangerous tags remain after sanitization, review exits before opening page.
 
 Notes attach to innermost clicked elements and cover their source lines. Cards attach to most specific visible elements on those lines. Use `s` or Hide notes to hide notes and cards. `--fit` is not supported with `--render`.
+
+## Keyboard controls
+
+Shortcuts work in outer review page when no editor is open and Contents search is closed.
+
+- `j`/`↓` and `k`/`↑`: move current block or element. `PageDown`/`PageUp`: scroll by page. `Home`/`End`: jump to first or last item. In rendered preview, `Space`/`Shift+Space` also scroll by page.
+- `Enter`/`a`: edit note on current item. `f`/`A`: edit file note. `t`: open Contents. `m`: open note list. `i`: open card inbox. `u`: jump to next unanswered question. `n`/`p`: move to next or previous note.
+- `s` hides or shows notes and cards in source review; in rendered preview, it hides or shows floating annotations.
+- `q` or Submit submits immediately when no questions remain unanswered. `Esc` or `Q` cancels; saved notes or replies require second confirmation. `⌘↵` submits when no notes or replies exist; with saved notes or replies, press twice within 3 seconds.
+- Inside editor, `⌘↵` or `Ctrl+Enter` saves; `Esc` cancels editing. Buttons offer Save, Cancel, and Delete for saved notes.
+- Click card text or press Enter on focused card to open reply editor. Click existing reply to edit. `Space` chooses focused option; Enter opens reply editor for focused option. Multi-choice questions use checkboxes.
+- With Contents open, `↑`/`↓` moves selection, Enter jumps, Esc closes, and `Ctrl+n`/`Ctrl+p` moves selection.
 
 ## Inline cards
 
