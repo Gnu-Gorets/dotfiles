@@ -439,7 +439,8 @@ const output = () => {
     })
     .join("\n");
 };
-const submitValue = () => (agentNotes.length || data.plan_sha256 ? result() : output());
+const submitValue = () =>
+  agentNotes.length || data.plan_sha256 ? result() : output();
 
 const submitBtn = document.getElementById("submit-btn");
 const submitLabel = submitBtn.innerHTML;

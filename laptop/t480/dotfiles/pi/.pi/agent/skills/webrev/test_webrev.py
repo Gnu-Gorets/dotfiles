@@ -889,9 +889,7 @@ class TestNotes(unittest.TestCase):
             self.assertEqual(data["plan_sha256"], digest)
             self.assertIn("Submit starts implementation", page)
 
-    @unittest.skipUnless(
-        shutil.which("node"), "Node.js needed for shared.js regression test"
-    )
+    @unittest.skipUnless(shutil.which("node"), "Node.js needed for shared.js regression test")
     def test_submit_serializes_plan_approval(self) -> None:
         script = r"""
 const assert = require("assert");
@@ -1033,9 +1031,7 @@ assert.deepStrictEqual(JSON.parse(regularCard), {
             with (
                 mock.patch.dict(os.environ, {"AGTERM_SESSION_ID": "S"}),
                 mock.patch.object(webrev, "agtermctl", return_value=opened),
-                mock.patch.object(
-                    webrev, "wait_outcome", return_value=("submitted", result)
-                ),
+                mock.patch.object(webrev, "wait_outcome", return_value=("submitted", result)),
                 mock.patch("sys.stdout", out),
                 mock.patch("sys.stderr"),
             ):
@@ -1064,9 +1060,7 @@ assert.deepStrictEqual(JSON.parse(regularCard), {
             with (
                 mock.patch.dict(os.environ, {"AGTERM_SESSION_ID": "S"}),
                 mock.patch.object(webrev, "agtermctl", return_value=opened),
-                mock.patch.object(
-                    webrev, "wait_outcome", return_value=("submitted", value)
-                ),
+                mock.patch.object(webrev, "wait_outcome", return_value=("submitted", value)),
                 mock.patch("sys.stdout", out),
                 mock.patch("sys.stderr"),
             ):
