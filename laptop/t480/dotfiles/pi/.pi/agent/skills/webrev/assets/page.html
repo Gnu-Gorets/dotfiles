@@ -233,6 +233,12 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
 }
 [data-style="terminal"] { --rail: calc(var(--digits, 3) * 7.2px + 28px); }
 [data-style="terminal"] #sheet { min-height: calc(100vh - 22px); }
+[data-plan-approval] { scroll-padding-top: 96px; }
+[data-plan-approval] header {
+  position: sticky; top: 0; bottom: auto; height: auto; flex-wrap: wrap; gap: 4px;
+  padding: 4px 8px;
+}
+#approval-notice { flex: 0 0 100%; font-size: 12px; }
 [data-style="terminal"] .toc-panel { top: 15vh; }
 [data-style="terminal"] .g .num { right: 5px; font: 12px/16px var(--mono); }
 [data-style="terminal"] .add { right: auto; left: 5px; width: 14px; font: 12px/16px var(--mono); }
@@ -295,6 +301,7 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
   <button type="button" id="file-btn">File note<span class="key">f</span></button>
   <button type="button" id="cancel-btn">Cancel<span class="key">esc</span></button>
   <button type="button" id="submit-btn" class="primary">Submit<span class="key">⌘↵</span></button>
+  <span id="approval-notice" hidden>Submit starts implementation only if plan stays unchanged and all decisions are resolved. Changes require another review.</span>
 </header>
 <div id="toc" hidden><div class="toc-panel"><input class="toc-q" type="text" placeholder="search headings" autocomplete="off" spellcheck="false"><div class="toc-list"></div></div></div>
 <div id="sheet">
@@ -311,6 +318,11 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
 <script>
 (() => {
   const data = JSON.parse(document.getElementById('doc-data').textContent);
+  if (data.plan_sha256) {
+    document.documentElement.setAttribute('data-plan-approval', '');
+    document.getElementById('approval-notice').hidden = false;
+    document.getElementById('submit-btn').setAttribute('aria-describedby', 'approval-notice');
+  }
   // match agterm's sidebar with an opaque page surface; the terminal look keeps the terminal's own background
   (() => {
     if (data.style === 'terminal') return;
@@ -809,7 +821,8 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
       const a = answers.get(n.id);
       return {id: n.id, lines: spanText(n), picks: a.picks, text: a.text.replace(/\s+$/, ''), ...(a.none && {none: true})};
     });
-    return JSON.stringify({path: data.path, notes: own, replies});
+    const plan = data.plan_sha256 ? {approve_plan: true, plan_sha256: data.plan_sha256} : {};
+    return JSON.stringify({path: data.path, notes: own, replies, ...plan});
   };
 
   // revdiff output format: "## path:line ( )" for context lines, "## path (file-level)" for file notes
@@ -839,7 +852,7 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
     if (editing) editing.commit();
     const open = unanswered();
     if (open.length) { refuseSubmit(open); return; }
-    const value = agentNotes.length ? result() : output();
+    const value = agentNotes.length || data.plan_sha256 ? result() : output();
     agterm.request('session.overlay.submit', {args: {value}}).then(clearSaved).catch(showError);
   };
   // ⌘↵ also saves a note, so with saved notes or answers the chord needs a second press within 3s;
@@ -1025,8 +1038,7 @@ tr.slot > td { border: 0 !important; padding: 0 !important; }
     if (note && slotCards()) note.scrollIntoView({block: 'nearest'}); else window.scrollTo(0, 0);
   };
 
-  // the terminal look moves the header to the bottom, so the visible page starts at the viewport top
-  const topEdge = () => (data.style === 'terminal' ? 0 : document.querySelector('header').getBoundingClientRect().bottom + 1);
+  const topEdge = () => (data.style === 'terminal' && !data.plan_sha256 ? 0 : document.querySelector('header').getBoundingClientRect().bottom + 1);
   // manual scrolling can leave the current line outside the viewport
   const curLine = () => {
     const top = topEdge();

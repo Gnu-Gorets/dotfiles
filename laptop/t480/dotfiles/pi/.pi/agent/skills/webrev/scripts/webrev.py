@@ -2,20 +2,20 @@
 """Review a markdown or text file in an agterm HTML overlay and print the annotations.
 
 Usage:
-    webrev.py review FILE [--pane left|right] [--output PATH] [--title T] [--size N | --fit] [--notes NOTES]
-                                                                open the page, wait, print annotations;
-                                                                with --notes the agent's notes are pinned to the
-                                                                document and the result is a JSON object
+    webrev.py review FILE [--pane left|right] [--output PATH] [--title T] [--size N | --fit] [--notes NOTES] [--approve-plan]
+                                                                open review, wait, print annotations;
+                                                                --notes pins agent cards to lines;
+                                                                --approve-plan shows implementation notice
     webrev.py result PAGE_ID                                    read the outcome of an earlier page
     webrev.py render FILE OUT [--notes NOTES]                   write the page without opening it
 
-Exit codes: 0 submitted (stdout holds annotations, empty when none; with --notes a JSON object whose lists are
-empty when none), 2 dismissed, 1 error or pending.
+Exit codes: 0 submitted (plain annotations or JSON with --notes or --approve-plan), 2 dismissed, 1 error or pending.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import html
 import json
 import math
@@ -80,6 +80,7 @@ class PageData:
     title: str = ""
     style: str = ""
     agent_notes: list[AgentNote] = field(default_factory=list)
+    plan_sha256: str = ""
 
 
 @dataclass
@@ -90,6 +91,7 @@ class ReviewOptions:
     size: int = 95
     fit: bool = False
     notes: Path | None = None
+    approve_plan: bool = False
 
 
 def display_path(path: Path) -> str:
@@ -109,7 +111,9 @@ def agterm_settings() -> Path:
 def sidebar_shift(settings: Path) -> float:
     """Mirror agterm's sidebar tint formula."""
     try:
-        strength = json.loads(settings.read_text(encoding="utf-8")).get("sidebarBackgroundShift", 5)
+        strength = json.loads(settings.read_text(encoding="utf-8")).get(
+            "sidebarBackgroundShift", 5
+        )
         return (min(10, max(0, int(strength))) - 5) * 0.06
     except (OSError, ValueError, TypeError, AttributeError):
         return 0.0
@@ -119,7 +123,9 @@ def page_style() -> str:
     """Return the page look from WEBREV_STYLE: empty for the default, "terminal" for the flat revdiff-like one."""
     style = os.environ.get("WEBREV_STYLE", "")
     if style not in STYLES:
-        raise ValueError(f"WEBREV_STYLE={style!r} is not supported, use terminal or leave it unset")
+        raise ValueError(
+            f"WEBREV_STYLE={style!r} is not supported, use terminal or leave it unset"
+        )
     return style
 
 
@@ -148,8 +154,10 @@ def doc_kind(file: Path) -> str:
 
 def parse_note(nid: str, item: object, count: int) -> AgentNote:
     """Validate one notes-file item against a document of count lines; errors are ValueError naming nid."""
+
     def bad(msg: str) -> ValueError:
         return ValueError(f"{nid}: {msg}")
+
     if not isinstance(item, dict):
         raise bad("must be an object")
     if extra := sorted(set(item) - NOTE_KEYS):
@@ -194,7 +202,9 @@ def parse_note(nid: str, item: object, count: int) -> AgentNote:
                 raise bad("option recommended must be true or false")
             if rec and any(o.get("recommended") for o in options):
                 raise bad("only one option can be recommended")
-            options.append({"label": label, "description": desc, **({"recommended": True} if rec else {})})
+            options.append(
+                {"label": label, "description": desc, **({"recommended": True} if rec else {})}
+            )
     multi = item.get("multi", False)
     if "multi" in item and not options:
         raise bad("multi needs options")
@@ -218,13 +228,30 @@ def load_notes(path: Path, source: str) -> list[AgentNote]:
         raise ValueError(f"notes {path}: {e}") from e
 
 
-def render(file: Path, out: Path, title: str = "", notes: Path | None = None) -> None:
+def render(
+    file: Path,
+    out: Path,
+    title: str = "",
+    notes: Path | None = None,
+    *,
+    approve_plan: bool = False,
+) -> None:
     """Write the review page for file to out."""
-    source = file.read_text(encoding="utf-8")
+    raw = file.read_bytes()
+    source = raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
     agent_notes = load_notes(notes, source) if notes else []
     kind = doc_kind(file)
-    data = PageData(display_path(file), kind, source, uuid.uuid4().hex, sidebar_shift(agterm_settings()), title, page_style(),
-                    agent_notes)
+    data = PageData(
+        display_path(file),
+        kind,
+        source,
+        uuid.uuid4().hex,
+        sidebar_shift(agterm_settings()),
+        title,
+        page_style(),
+        agent_notes,
+        hashlib.sha256(raw).hexdigest() if approve_plan else "",
+    )
     out.write_text(build_page(data), encoding="utf-8")
 
 
@@ -255,7 +282,9 @@ def fit_size(source: str) -> tuple[int, int]:
 def page_zoom(page_id: str) -> float:
     try:
         win = os.environ.get("AGTERM_WINDOW_ID")
-        tree = json.loads(agtermctl("tree", "--json", *(["--window", win] if win else [])).stdout)
+        tree = json.loads(
+            agtermctl("tree", "--json", *(["--window", win] if win else [])).stdout
+        )
     except json.JSONDecodeError:
         return 1.0
     nodes = [tree]
@@ -267,7 +296,11 @@ def page_zoom(page_id: str) -> float:
         if not isinstance(node, dict):
             continue
         for page in node.get("htmlOverlays") or []:
-            if isinstance(page, dict) and page.get("id") == page_id and isinstance(page.get("zoom"), (int, float)):
+            if (
+                isinstance(page, dict)
+                and page.get("id") == page_id
+                and isinstance(page.get("zoom"), (int, float))
+            ):
                 return float(page["zoom"])
         nodes.extend(node.values())
     return 1.0
@@ -278,10 +311,24 @@ def zoom_fit(page_id: str, session: str, width: int, height: int) -> None:
     zoom = page_zoom(page_id)
     if zoom <= 0 or zoom == 1:
         return
-    res = agtermctl("session", "overlay", "resize", "--size-percent", "95", "--width", str(math.ceil(width * zoom)),
-                    "--height", str(math.ceil(height * zoom)), "--target", session)
+    res = agtermctl(
+        "session",
+        "overlay",
+        "resize",
+        "--size-percent",
+        "95",
+        "--width",
+        str(math.ceil(width * zoom)),
+        "--height",
+        str(math.ceil(height * zoom)),
+        "--target",
+        session,
+    )
     if res.returncode != 0:
-        print(f"webrev: zoom resize failed: {(res.stderr or res.stdout).strip()}", file=sys.stderr)
+        print(
+            f"webrev: zoom resize failed: {(res.stderr or res.stdout).strip()}",
+            file=sys.stderr,
+        )
 
 
 def agtermctl(*args: str) -> subprocess.CompletedProcess[str]:
@@ -308,7 +355,9 @@ def read_outcome(page_id: str) -> tuple[str, str]:
     try:
         outcome = json.loads(res.stdout)
     except json.JSONDecodeError:
-        return "error", (res.stderr or res.stdout).strip() or f"agtermctl exited {res.returncode}"
+        return "error", (
+            res.stderr or res.stdout
+        ).strip() or f"agtermctl exited {res.returncode}"
     state = outcome.get("outcome") if isinstance(outcome, dict) else None
     if state not in ("submitted", "dismissed", "pending"):
         return "error", f"unexpected outcome: {res.stdout.strip()}"
@@ -362,7 +411,9 @@ def active_since(session: str, pane: str) -> object:
     """Return when this pane's active mark was last written, or None when the session shows anything else."""
     window = os.environ.get("AGTERM_WINDOW_ID")
     try:
-        tree = json.loads(agtermctl("tree", "--json", *(["--window", window] if window else [])).stdout)
+        tree = json.loads(
+            agtermctl("tree", "--json", *(["--window", window] if window else [])).stdout
+        )
     except json.JSONDecodeError:
         return None
     node = session_node(tree, session)
@@ -372,7 +423,14 @@ def active_since(session: str, pane: str) -> object:
     if token := os.environ.get("AGTERM_PANE_ID"):
         # the status write resolves the token to the pane's present role, which a swap changes
         surfaces = node.get("surfaces") or []
-        role = next((s.get("kind") for s in surfaces if isinstance(s, dict) and s.get("paneID") == token), None)
+        role = next(
+            (
+                s.get("kind")
+                for s in surfaces
+                if isinstance(s, dict) and s.get("paneID") == token
+            ),
+            None,
+        )
     return node.get("statusChangedAt") if role == (node.get("statusPane") or "left") else None
 
 
@@ -412,13 +470,27 @@ def wait_outcome(page_id: str, session: str, pane: str) -> tuple[str, str]:
 def review(file: Path, opts: ReviewOptions) -> int:
     session = os.environ.get("AGTERM_SESSION_ID")
     if not session:
-        print("webrev: AGTERM_SESSION_ID is not set; it names the agterm session to open the page in", file=sys.stderr)
+        print(
+            "webrev: AGTERM_SESSION_ID is not set; it names the agterm session to open the page in",
+            file=sys.stderr,
+        )
         return 1
     workdir = Path(tempfile.gettempdir()) / "webrev"
     workdir.mkdir(exist_ok=True)
     page_file = workdir / f"{uuid.uuid4().hex}.html"
-    render(file, page_file, opts.title, opts.notes)
-    cmd = ["session", "overlay", "open", "--html", str(page_file), "--chromeless", "--js", "--target", session, "--json"]
+    render(file, page_file, opts.title, opts.notes, approve_plan=opts.approve_plan)
+    cmd = [
+        "session",
+        "overlay",
+        "open",
+        "--html",
+        str(page_file),
+        "--chromeless",
+        "--js",
+        "--target",
+        session,
+        "--json",
+    ]
     # agterm refuses --size-percent with --pane, a pane overlay is always full; it takes points only with a percent
     points = bool(opts.fit and not opts.pane)
     if opts.pane:
@@ -432,10 +504,13 @@ def review(file: Path, opts: ReviewOptions) -> int:
     # agterm before 0.40.0 refuses point sizes for a session shown on another Mac; the page falls back to 95%
     if res.returncode != 0 and points and failure_text(res).startswith(POINTS_REFUSED):
         points = False
-        del cmd[cmd.index("--width"):cmd.index("--height") + 2]
+        del cmd[cmd.index("--width") : cmd.index("--height") + 2]
         res = agtermctl(*cmd)
     if res.returncode != 0:
-        print(f"webrev: overlay open failed: {(res.stderr or res.stdout).strip()}", file=sys.stderr)
+        print(
+            f"webrev: overlay open failed: {(res.stderr or res.stdout).strip()}",
+            file=sys.stderr,
+        )
         page_file.unlink(missing_ok=True)
         return 1
     page_id = json.loads(res.stdout)["result"]["pageID"]
@@ -444,7 +519,9 @@ def review(file: Path, opts: ReviewOptions) -> int:
         zoom_fit(page_id, session, width, height)
     if opts.output:
         write_backup(opts.output, "pending", page_id)
-    state, text = wait_outcome(page_id, session, opts.pane or os.environ.get("AGTERM_PANE", ""))
+    state, text = wait_outcome(
+        page_id, session, opts.pane or os.environ.get("AGTERM_PANE", "")
+    )
     # the file backs theme reloads while the page is up, so a killed waiter or a failed read leaves it
     if state in ("submitted", "dismissed"):
         page_file.unlink(missing_ok=True)
@@ -480,11 +557,32 @@ def main() -> int:
     p_review = sub.add_parser("review", help="open the page and wait for annotations")
     p_review.add_argument("file", type=Path)
     p_review.add_argument("--pane", choices=["left", "right"])
-    p_review.add_argument("--output", type=Path, help="backup file for the outcome, read when the waiter gave up")
-    p_review.add_argument("--title", default="", help="header title instead of the file name, for generated content")
-    p_review.add_argument("--size", type=size_percent, help="overlay size in percent, 1..100 (default 95)")
-    p_review.add_argument("--fit", action="store_true", help="size the overlay for a short draft: as wide as its longest line within 60..100 columns, as tall as its text")
-    p_review.add_argument("--notes", type=Path, help="agent notes file (JSON) pinned to the document; the result becomes JSON")
+    p_review.add_argument(
+        "--output", type=Path, help="backup file for the outcome, read when the waiter gave up"
+    )
+    p_review.add_argument(
+        "--title",
+        default="",
+        help="header title instead of the file name, for generated content",
+    )
+    p_review.add_argument(
+        "--size", type=size_percent, help="overlay size in percent, 1..100 (default 95)"
+    )
+    p_review.add_argument(
+        "--fit",
+        action="store_true",
+        help="size the overlay for a short draft: as wide as its longest line within 60..100 columns, as tall as its text",
+    )
+    p_review.add_argument(
+        "--notes",
+        type=Path,
+        help="agent notes file (JSON) pinned to the document; the result becomes JSON",
+    )
+    p_review.add_argument(
+        "--approve-plan",
+        action="store_true",
+        help="show plan approval notice and return revision digest in JSON",
+    )
     p_result = sub.add_parser("result", help="read the outcome of an earlier page")
     p_result.add_argument("page_id")
     p_render = sub.add_parser("render", help="write the page without opening it")
@@ -494,15 +592,35 @@ def main() -> int:
     p_render.add_argument("--notes", type=Path)
     args = parser.parse_args()
     if args.cmd == "review" and args.fit and (args.size is not None or args.pane):
-        print("webrev: --fit sizes the overlay itself and cannot be combined with --size or --pane", file=sys.stderr)
+        print(
+            "webrev: --fit sizes the overlay itself and cannot be combined with --size or --pane",
+            file=sys.stderr,
+        )
         return 1
     if args.cmd == "review" and args.fit and args.notes:
-        print("webrev: --fit sizes the overlay from the document alone and cannot be combined with --notes", file=sys.stderr)
+        print(
+            "webrev: --fit sizes the overlay from the document alone and cannot be combined with --notes",
+            file=sys.stderr,
+        )
+        return 1
+    if args.cmd == "review" and args.fit and args.approve_plan:
+        print("webrev: --fit cannot be combined with --approve-plan", file=sys.stderr)
         return 1
     try:
         if args.cmd == "review":
             size = 95 if args.size is None else args.size
-            return review(args.file, ReviewOptions(args.pane, args.output, args.title, size, args.fit, args.notes))
+            return review(
+                args.file,
+                ReviewOptions(
+                    args.pane,
+                    args.output,
+                    args.title,
+                    size,
+                    args.fit,
+                    args.notes,
+                    args.approve_plan,
+                ),
+            )
         if args.cmd == "result":
             return result(args.page_id)
         render(args.file, args.out, args.title, args.notes)

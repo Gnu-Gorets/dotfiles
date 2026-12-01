@@ -23,11 +23,17 @@ After safe research, write your provisional backlog plan with known facts and un
 
 Open plan for Submit before implementation. For each unresolved choice between viable options, pin `question` with `options` to its plan block via `--notes`. Omit `multi` for radio buttons. Do not invent choices or present unverified alternatives as facts. Use normal review if no real decision remains.
 
-If user requested implementation, announce plan path and say before opening that valid Submit without requested revisions or unresolved decisions starts implementation within shown scope. Keep reviewed snapshot and card definitions until you validate result. Verify plan bytes still match snapshot before acting. In plain mode, require exit `0` and exactly empty stdout. With cards, require exit `0`, valid JSON for reviewed file, no new notes, and valid replies that resolve all required decisions. Verify picks against offered options. Recommendations, ambiguous replies, and missing replies to required cards do not resolve decisions.
+For implementation requests, share plan path and use `--approve-plan` on every round. Its panel explains Submit; no separate chat announcement or confirmation is required. Always pass `--output` with fresh absolute path in private temporary directory. Bash combines stdout and stderr; read JSON from output file after exit `0`, not from tool transcript.
 
-On qualifying Submit, record accepted choices without adding scope and start implementation in same turn. Do not reopen just to record displayed choices or ask again in chat. If notes or decisions require plan changes beyond selecting displayed options, apply only authorized plan edits, show diff, and reopen for fresh approval. Stop on concurrent changes and reconcile first.
+```sh
+python3 ~/.pi/agent/skills/webrev/scripts/webrev.py review "/ABSOLUTE/PLAN.md" --approve-plan --output "/PRIVATE_TEMP/RESULT"
+```
 
-Plan-only or review-only requests never authorize implementation. If you did not announce Submit effect, get explicit approval before implementing. Cancel stops review. Errors, timeouts, and unverified results do not authorize implementation. If webrev is unavailable or disallowed, show plan and unresolved choices in chat and get explicit approval there before implementing. Do not treat plan approval as permission to publish, commit, or perform operations that require separate consent.
+Add `--notes` for undecided options. Require `approve_plan: true`, valid `notes` and `replies` arrays, and matching canonical plan path. Resolve relative result path against review command's working directory. Compare `plan_sha256` with SHA-256 of current plan bytes before acting. Check replies against original card IDs, anchors, and offered options. Recommendations, ambiguous replies, and missing required replies do not resolve decisions. Stop on concurrent changes and reconcile first.
+
+If Submit requires any plan change, including writing selected scope into plan, apply only authorized edits, show diff, and reopen updated plan with `--approve-plan`. Omit resolved cards. Do not implement in that round. If validated Submit leaves plan unchanged, has no new notes, and resolves all required decisions, start implementation in same turn without asking again. Do not rewrite unchanged plan just to reopen it.
+
+Use ordinary review for plan-only or review-only requests. Ordinary Submit never authorizes implementation. Cancel stops review. Errors, timeouts, and unverified results do not authorize implementation. If webrev is unavailable or disallowed, show plan and unresolved choices in chat and get explicit approval there before implementing. Do not treat plan approval as permission to publish, commit, or perform operations that require separate consent.
 
 ## Pi execution
 
@@ -45,7 +51,7 @@ If review runs through `interactive_shell`, retain its session ID and query unti
 
 Read exit code and output:
 
-- Exit `0`: submitted. In plain mode, empty output means no notes. With `--notes`, read JSON as described below. Answer question annotations in chat and treat other annotations as requested edits.
+- Exit `0`: submitted. In plain mode, empty output means no notes. With `--approve-plan` or `--notes`, read JSON as described in relevant section. Answer question annotations in chat and treat other annotations as requested edits.
 - Exit `2`: user cancelled. Stop; cancellation is not approval. Do not edit, publish, or commit based on that review.
 - Exit `1`: report error details. Do not treat failed or missing results as approval.
 - Exit `130`: interrupted. If review was started with `--output PATH`, check that file. For `pending PAGE_ID`, run `python3 ~/.pi/agent/skills/webrev/scripts/webrev.py result PAGE_ID`. If result is missing, do not report review as clean.
