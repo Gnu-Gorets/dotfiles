@@ -240,6 +240,35 @@ test("PR pushes the checked-out branch and targets origin instead of the upstrea
   ]);
 });
 
+for (const [name, branch, gh, guidance] of [
+  ["same base", "main", { code: 1, stdout: "", stderr: 'head branch "main" is the same as base branch "main", cannot create a pull request\n' }, /Switch to or create another branch/],
+  ["no commits", "feature/empty", { code: 1, stdout: "", stderr: "pull request create failed: GraphQL: No commits between main and feature/empty (createPullRequest)\n" }, /Commit intended changes/],
+  ["unknown failure", "feature/ready", { code: 1, stdout: "", stderr: "pull request create failed: GraphQL: Resource not accessible by integration (createPullRequest)\n" }],
+  ["success", "feature/ready", { ...ok, stdout: "https://github.com/fork/project/pull/42\n" }],
+]) {
+  test(`PR result: ${name}`, async () => {
+    const calls = [];
+    const response = await reviewAndPublish({ ...proposal, action: "pr" }, "/test", undefined, async (_command, args) => {
+      calls.push(args[0]);
+      if (args[0] === "symbolic-ref") return { ...ok, stdout: branch };
+      if (args[0] === "remote") return { ...ok, stdout: "git@github.com:fork/project.git" };
+      if (args[0] === "repo") return { ...ok, stdout: "https://github.com/fork/project" };
+      if (args[0] === "pr") return gh;
+      return ok;
+    }, submitted);
+    assert.deepEqual(calls, ["symbolic-ref", "remote", "repo", "push", "pr"]);
+    assert.equal(response.isError === true, gh.code !== 0 && !guidance);
+    const text = response.content[0].text;
+    if (guidance) {
+      assert.match(text, /PR not created\. Push completed\./);
+      assert.match(text, guidance);
+      assert.ok(text.endsWith(gh.stderr.trim()));
+    } else {
+      assert.equal(text, (gh.stdout || gh.stderr).trim());
+    }
+  });
+}
+
 for (const stage of ["remote", "repo"]) {
   for (const failure of [{ ...ok, code: 1, stdout: "", stderr: "lookup failed" }, { ...ok, stdout: "" }]) {
     test(`PR stops before push when ${stage} lookup fails or returns no URL (code ${failure.code})`, async () => {

@@ -1,6 +1,7 @@
 import contextlib
 import os
 import subprocess
+import time
 
 from libqtile import hook, qtile
 from libqtile.backend.x11.window import Window
@@ -111,6 +112,57 @@ def _schedule_telegram_media_viewer_float(client):
 @hook.subscribe.startup_once
 def autostart():
     subprocess.Popen([os.path.expanduser("~/.config/qtile/autostart.sh")])
+
+
+def _should_show_systray(group):
+    return not any(
+        not getattr(window, "minimized", False) for window in group.windows
+    )
+
+
+def _systray_visibility(eligible, hovered, visible, last_active, now):
+    if not eligible:
+        return False, None
+    if hovered:
+        return True, now
+    if visible and last_active is not None and now - last_active < 2:
+        return True, last_active
+    return False, None
+
+
+_systray_last_active = None
+
+
+@hook.subscribe.startup
+def systray_autohide():
+    if getattr(qtile, "_systray_autohide_started", False):
+        return
+    qtile._systray_autohide_started = True
+
+    def update_visibility():
+        global _systray_last_active, _systray_was_eligible
+
+        screen = qtile.current_screen
+        tray_bar = screen.bottom
+        if not tray_bar:
+            return
+
+        now = time.monotonic()
+        mouse_y = qtile.core.get_mouse_position()[1]
+        hovered = mouse_y >= screen.y + screen.height - tray_bar.size
+        should_show, _systray_last_active = _systray_visibility(
+            _should_show_systray(screen.group),
+            hovered,
+            tray_bar.is_show(),
+            _systray_last_active,
+            now,
+        )
+        if tray_bar.is_show() != should_show:
+            tray_bar.show(should_show)
+
+        qtile.call_later(0.2, update_visibility)
+
+    qtile.call_later(0.2, update_visibility)
 
 
 @hook.subscribe.client_new

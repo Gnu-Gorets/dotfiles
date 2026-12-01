@@ -1,8 +1,23 @@
 export type ExecResult = { stdout: string; stderr: string; code: number };
-export type Exec = (command: string, args: string[], options: { cwd: string; timeout: number }) => Promise<ExecResult>;
+export type Exec = (
+  command: string,
+  args: string[],
+  options: { cwd: string; timeout: number },
+) => Promise<ExecResult>;
 
-type PullRequest = { number: number; state: string; isDraft: boolean; reviewDecision: string | null };
-const STATUS_ARGS = ["--no-optional-locks", "status", "--porcelain=v2", "--branch", "--untracked-files=all"];
+type PullRequest = {
+  number: number;
+  state: string;
+  isDraft: boolean;
+  reviewDecision: string | null;
+};
+const STATUS_ARGS = [
+  "--no-optional-locks",
+  "status",
+  "--porcelain=v2",
+  "--branch",
+  "--untracked-files=all",
+];
 
 export function shortenBranch(branch: string, maxLength = 18): string {
   const chars = Array.from(branch);
@@ -24,7 +39,10 @@ export function escapeMarkdown(text: string): string {
   return text.replace(/[\\`*_{}\[\]()<>#+!|~^&.-]/g, (char) => `\\${char}`);
 }
 
-export async function getGitStatus(exec: Exec, cwd: string): Promise<string | undefined> {
+export async function getGitStatus(
+  exec: Exec,
+  cwd: string,
+): Promise<string | undefined> {
   const result = await exec("git", STATUS_ARGS, { cwd, timeout: 1_000 });
   if (result.code !== 0) return undefined;
 
@@ -40,9 +58,10 @@ export async function getGitStatus(exec: Exec, cwd: string): Promise<string | un
   const oid = header("oid")?.slice(0, 7) ?? "unknown";
   const branch = head === "(detached)" ? oid : head;
   const name = escapeMarkdown(shortenBranch(branch));
-  const line = head === "(detached)"
-    ? `📍 **${name}** ^[detached](dim: true)`
-    : `${upstream ? "🌿" : "🌱"} **${name}**`;
+  const line =
+    head === "(detached)"
+      ? `📍 **${name}** ^[detached](dim: true)`
+      : `${upstream ? "🌿" : "🌱"} **${name}**`;
 
   const changes = lines.filter((entry) => /^(?:1|2|u|\?) /.test(entry)).length;
   const worktree = changes
@@ -59,7 +78,11 @@ export async function getGitStatus(exec: Exec, cwd: string): Promise<string | un
 
   if (head !== "(detached)") {
     try {
-      const prResult = await exec("gh", ["pr", "view", "--json", "number,state,isDraft,reviewDecision"], { cwd, timeout: 2_000 });
+      const prResult = await exec(
+        "gh",
+        ["pr", "view", "--json", "number,state,isDraft,reviewDecision"],
+        { cwd, timeout: 2_000 },
+      );
       if (prResult.code === 0) {
         const pr = JSON.parse(prResult.stdout) as PullRequest;
         if (pr.state === "OPEN") {

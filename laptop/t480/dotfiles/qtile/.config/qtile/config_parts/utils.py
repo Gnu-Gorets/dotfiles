@@ -260,7 +260,11 @@ def battery_status():
         icons = ("󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰂃")
         icon = "󰂎" if status == "Charging" else icons[min(percent // 10, 9)]
         text = f"{icon} {percent}%"
-        return f'<span foreground="{WHITE}">{text}</span>' if status in {"Charging", "Full"} else text
+        return (
+            f'<span foreground="{WHITE}">{text}</span>'
+            if status in {"Charging", "Full"}
+            else text
+        )
     except Exception:
         return "  ?%"
 

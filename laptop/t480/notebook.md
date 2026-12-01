@@ -1,41 +1,36 @@
 # T480
 
-Arch Linux laptop setup, recovery and dotfiles notes.
+Arch Linux setup, recovery and dotfiles notes.
 
-## AI
+## Terminal and workflow
 
-- **Agents:** `pohuy`, `systematic-debugging`, `find-skills` in `.agents/`.
-- **VSCodium:** OpenAI ChatGPT/Codex (`openai.chatgpt`), Copilot, Claude Code and agent skills; Ruff, Pylance, Prettier, Terraform, Helm and Ansible tooling.
-
-## Terminal / Workflow
-
-- **agterm:** Codex/Pi status; split, scratch, Yazi, revdiff and hotkey overlays.
-- **zsh:** main shell, aliases, plugins and portable `$HOME` paths.
-- **Zellij:** modal keybinds, pane/tab navigation, floating panes and work layout.
-- **Yazi, Alacritty, btop, cheat, direnv, fastfetch.**
+- `agterm`: Codex/Pi status, split, scratch, Yazi, revdiff and hotkey overlays.
+- `zsh`: main shell, aliases, plugins and portable `$HOME` paths.
+- `Zellij`: modal keybinds, pane/tab navigation, floating panes and work layout.
+- Apps: Yazi, Alacritty, btop, cheat, direnv and fastfetch.
 - Helpers: `pacui.sh`, `translate.sh`, `zellij-open.sh`.
 
-## Desktop / Apps
+## Desktop and apps
 
-- **Qtile:** modular config, autostart, status, power, Bluetooth and Rofi scripts; power menu uses `lockscreen`.
-- **i3lock:** official X11 locker with ImageMagick-generated dimmed and blurred wallpaper.
-- **Rofi, Picom, Dunst, Tint2:** launcher, compositor, notifications and tray.
-- **GTK/Kvantum/fontconfig:** Qogir theme, Qt theme and fonts.
-- **Satty/Viewnior:** screenshots and image viewing.
+- `Qtile`: modular config, autostart, status, power, Bluetooth and Rofi scripts; power menu uses `lockscreen`.
+- `i3lock`: X11 locker with ImageMagick dimmed and blurred wallpaper.
+- Rofi, Picom, Dunst and Tint2: launcher, compositor, notifications and tray.
+- GTK, Kvantum and fontconfig: Qogir theme, Qt theme and fonts.
+- Satty and Viewnior: screenshots and image viewing.
 - X11 input, MIME associations, wallpapers and Xresources.
-- **Neovim, VSCodium, Docker Compose, yay, mpv/SponsorBlock, Forkgram, Parcellite.**
+- Apps: Neovim, VSCodium, Docker Compose, yay, mpv/SponsorBlock, Forkgram and Parcellite.
 
-## Install / Restore
+## Install and restore
 
 1. Install Arch Linux.
-2. Install `mesa` for UHD 630, VirtualBox, `i3lock`, ImageMagick and Bluetooth.
-3. Review all packages in [`packages.txt`](packages.txt).
-4. For VirtualBox: `_ usermod -a -G vboxusers $USER`.
-5. Restore the `etc` directory and the SDDM theme to `/usr/share/sddm/themes`.
+2. Install packages for UHD 630 (`mesa`), VirtualBox, `i3lock`, ImageMagick and Bluetooth.
+3. Review [`packages.txt`](packages.txt).
+4. Add user to `vboxusers`: `_ usermod -a -G vboxusers $USER`.
+5. Restore `etc` and SDDM theme to `/usr/share/sddm/themes`.
 
-## System Configuration
+## System configuration
 
-### TLP / Trim
+### TLP and trim
 
 Enable TLP:
 
@@ -46,7 +41,6 @@ _ systemctl enable tlp.service && _ systemctl start tlp.service && _ tlp start
 Restore `/etc/tlp.d/01-battery.conf`:
 
 ```ini
-# Battery charge thresholds for ThinkPad
 START_CHARGE_THRESH_BAT0=40
 STOP_CHARGE_THRESH_BAT0=80
 RESTORE_THRESHOLDS_ON_BAT=1
@@ -54,13 +48,13 @@ RESTORE_THRESHOLDS_ON_BAT=1
 
 Enable trim: `_ systemctl enable fstrim.timer`.
 
-### Makepkg / Applications
+### Makepkg and apps
 
-- Add `!` before `debug` in the `OPTIONS` line of `/etc/makepkg.conf`; clean `~/.cache/yay` to disable AUR debug packages.
-- Add `Hidden=true` to selected desktop files in `/usr/share/applications`.
-- Remove unnecessary Rofi shortcuts from `/usr/share/applications`.
+- Add `!` before `debug` in `OPTIONS` within `/etc/makepkg.conf`; clean `~/.cache/yay` to disable AUR debug packages.
+- Set `Hidden=true` in selected desktop files under `/usr/share/applications`.
+- Remove unused Rofi shortcuts from `/usr/share/applications`.
 
-### GRUB / SDDM
+### GRUB and SDDM
 
 - Update `/boot/grub/grub.cfg`, `/etc/os-release` and `/etc/lsb-release` for Arch.
 - Remove obsolete hooks:
@@ -69,59 +63,62 @@ Enable trim: `_ systemctl enable fstrim.timer`.
   _ rm /etc/pacman.d/hooks/{lsb-release.hook,os-release.hook,issue.hook}
   ```
 
-- Restore the GRUB theme and SDDM theme.
+- Restore GRUB and SDDM themes.
 
 ### Power management
 
 - Removed `xfce4-power-manager`, `upower` and `xss-lock`.
-- Keep `TLP` as sole low-level power manager.
+- Keep TLP as sole low-level power manager.
 - Use `systemd-logind` for suspend/resume and hardware keys; ignore lid events and idle actions.
-- Disable X11 blanking and DPMS with `xset s off -dpms` from Qtile `autostart.sh`.
-- Use manual lock through `/usr/local/bin/xflock4` and `~/.bin/lockscreen`.
-- Read battery status from `/sys/class/power_supply/BAT0`; keep `brightnessctl` as brightness fallback.
+- Disable X11 blanking and DPMS from Qtile `autostart.sh`: `xset s off -dpms`.
+- Lock manually with `/usr/local/bin/xflock4` and `~/.bin/lockscreen`.
+- Read battery status from `/sys/class/power_supply/BAT0`; keep `brightnessctl` as fallback.
 
 ### Lockscreen
 
 - `lockscreen` runs `/usr/bin/i3lock` with `~/.cache/lockscreen/dimblur.png`.
-- `lockscreen-update` generates wallpaper from `/usr/share/wall/pixel_sakura.png` at 40% dim and blur level 1.
-- Scripts: `bin/.bin/lockscreen` and `bin/.bin/lockscreen-update`; link both into `~/.bin`.
-- PAM uses `/etc/pam.d/i3lock` and system `pam_faillock` settings.
+- `lockscreen-update` creates wallpaper from `/usr/share/wall/pixel_sakura.png` at 40% dim and blur level 1.
+- Scripts: `bin/.bin/lockscreen`, `bin/.bin/lockscreen-update`; link both into `~/.bin`.
+- PAM: `/etc/pam.d/i3lock` and system `pam_faillock` settings.
 
-## User Services
+## User services
 
 ```zsh
 stow systemd
-systemctl --user enable ssh-agent.service
-systemctl --user start ssh-agent.service
-systemctl --user start syncthing.service
-systemctl --user enable syncthing.service
+systemctl --user enable --now ssh-agent.service syncthing.service
 ```
 
-Configured services: `ssh-agent.service` and `syncthing.service`.
+Services: `ssh-agent.service` and `syncthing.service`.
 
-## Other Setup
+## Other setup
 
-- List explicitly installed packages: `yay -Qeq | sort > packages.txt`.
+- Export explicitly installed packages: `yay -Qeq | sort > packages.txt`.
 
 ### CLI tools
 
-#### Go
-
-Export installed Go tools to manifest:
+Go tools:
 
 ```zsh
 gup export --file="gup.json"
 ```
 
-#### Rust
+uv tools:
 
-Install `opio` for a specific version:
+```zsh
+uv tool list > uv.json
+uv tool upgrade --all
+uv tool install 'yt-dlp[default]'
+```
+
+`uv.json` records installed tools; it does not restore tools or preserve extras. Install `yt-dlp[default]` to include EJS scripts. Keep `nodejs` installed; mpv uses it for YouTube JavaScript challenges through `js-runtimes=node`.
+
+Rust tool:
 
 ```zsh
 cargo install --git https://github.com/imf4ll/opio.git
 ```
 
-- Translation workflow: `translate-shell`, `zenity`, `xclip` and `translate.sh`; RU translation: `Ctrl+Super+T`.
+- Translation: `translate-shell`, `zenity`, `xclip` and `translate.sh`; RU translation: `Ctrl+Super+T`.
 - Set TTL and reboot:
 
   ```zsh
@@ -129,15 +126,15 @@ cargo install --git https://github.com/imf4ll/opio.git
   _ reboot
   ```
 
-### Extra HDD Permissions
+### Extra HDD permissions
 
-1. Add to `/etc/fstab`: `UUID=value /path ext4 (or other fs) noatime,rw 0`.
-2. `_ chown -R user:group /path`.
-3. `_ chmod 775 /path`.
+1. Add `/etc/fstab` entry: `UUID=value /path ext4 noatime,rw 0`.
+2. Set ownership: `_ chown -R user:group /path`.
+3. Set permissions: `_ chmod 775 /path`.
 
 ### Tor
 
-- Configure Tor bridges: <https://ctlos.github.io/wiki/packages/other-pkg/#мосты-tor>.
+Configure Tor bridges: <https://ctlos.github.io/wiki/packages/other-pkg/#мосты-tor>.
 
 ## Cleanup
 
@@ -151,12 +148,11 @@ cargo install --git https://github.com/imf4ll/opio.git
   yay -Qqd | yay -Rsu --print -
   ```
 
-## Dotfiles Recovery
+## Dotfiles recovery
 
 ```zsh
 cd ~/dotfiles/laptop/t480/dotfiles
 stow zsh agterm agents zellij qtile git
 ```
 
-Install other packages as needed. Remove links with `stow -D <package>`.
-Do not restore secrets, sessions, `node_modules`, caches or backup files.
+Install other packages as needed. Remove links with `stow -D <package>`. Do not restore secrets, sessions, `node_modules`, caches or backups.

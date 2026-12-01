@@ -8,6 +8,12 @@
       "channel": "latest"
     },
     {
+      "name": "direnv",
+      "import_path": "github.com/direnv/direnv/v2",
+      "version": "v2.38.2",
+      "channel": "latest"
+    },
+    {
       "name": "gup",
       "import_path": "github.com/nao1215/gup",
       "version": "v1.10.5",
@@ -22,7 +28,7 @@
     {
       "name": "revmux",
       "import_path": "github.com/umputun/revmux/app/revmux",
-      "version": "v0.3.0",
+      "version": "v0.4.0",
       "channel": "latest"
     }
   ]
