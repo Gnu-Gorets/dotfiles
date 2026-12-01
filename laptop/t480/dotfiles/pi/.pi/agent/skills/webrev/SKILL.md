@@ -58,15 +58,15 @@ Read exit code and output:
 
 ## Rendered HTML review
 
-Use `--render` to review an `.html` or `.htm` file as a static preview instead of source text:
+Use `--render` to review `.html` or `.htm` files as static previews instead of source text:
 
 ```sh
 python3 ~/.pi/agent/skills/webrev/scripts/webrev.py review "/ABSOLUTE/PAGE.html" --render --output "/PRIVATE_TEMP/RESULT"
 ```
 
-Scripts do not run and the preview makes no network requests. Remote images, fonts, stylesheets and frames do not load; inline CSS and `data:` images and fonts work. Text cannot be selected, links are not followed, hover effects are absent, and `<details>` elements are open. The preview removes tags that could trigger loading or redirects, including `base`, `model`, meta refresh and link hints. It also removes them when they appear as displayed source text. An embedded `srcdoc` frame appears empty. If dangerous tags remain after sanitization, review exits before opening the page.
+Scripts do not run and preview makes no network requests. Remote images, fonts, stylesheets and frames do not load; inline CSS and `data:` images and fonts work. Text cannot be selected, links are not followed, hover effects are absent, and `<details>` elements are open. Preview removes tags that could trigger loading or redirects, including `base`, `model`, meta refresh and link hints. It also removes those tags when shown as source text. Embedded `srcdoc` frames appear empty. If dangerous tags remain after sanitization, review exits before opening page.
 
-Notes attach to the innermost clicked element and cover its source lines. Cards attach to the most specific visible element on those lines. Use `s` or Hide notes to hide notes and cards. `--fit` is not supported with `--render`.
+Notes attach to innermost clicked elements and cover their source lines. Cards attach to most specific visible elements on those lines. Use `s` or Hide notes to hide notes and cards. `--fit` is not supported with `--render`.
 
 ## Inline cards
 
@@ -82,18 +82,18 @@ For `--notes`, parse submitted JSON `{path, notes, replies}` from stdout or reco
 
 In webrev workflow, answer question annotations in chat. Treat all other annotations as edit requests by default, even when user asked to review file. Apply edits; do not only summarize requests. Treat task as review-only only when user clearly asks for feedback without edits.
 
-## Review a draft before posting
+## Review drafts before posting
 
-Use this for a PR or issue body, comment, release notes, or commit message that needs review before it goes out.
+Use this for PR or issue bodies, comments, release notes, or commit messages that need review before posting.
 
-1. Create a private temporary directory and write the draft as `draft.md` for Markdown or forge text, or `draft.txt` for a commit message. Create a separate private directory for the result file.
-2. Review with `--title` naming the draft and destination. Use `--fit` for a short comment, commit message, or body; omit it for long descriptions and release notes. Do not use `--notes` for draft review.
-3. On exit 0 with annotations, answer questions in chat and apply clear edit requests to the draft. Review the updated draft again. Questions do not authorize edits.
-4. On exit 2, stop: the draft is not approved. On exit 1 or a lost result, follow recovery instructions above; an unreadable review is not clean.
-5. On exit 0 with empty output, review is clean. A commit message is approved only when the user already requested that commit; this does not authorize changing the staged content. A forge post still needs explicit user approval. Show final text, action and destination, then wait for approval. Use the same reviewed file for the commit or post.
+1. Create private temporary directory and write draft as `draft.md` for Markdown or forge text, or `draft.txt` for commit message. Create separate private directory for result file.
+2. Review with `--title` naming draft and destination. Use `--fit` for short comments, commit messages, or bodies; omit it for long descriptions and release notes. Do not use `--notes` for draft review.
+3. On exit 0 with annotations, answer questions in chat and apply clear edit requests to draft. Review updated draft again. Questions do not authorize edits.
+4. On exit 2, stop: draft is not approved. On exit 1 or lost result, follow recovery instructions above; unreadable review is not clean.
+5. On exit 0 with empty output, review is clean. Commit message is approved only when user already requested commit; this does not authorize changes to staged content. Forge posts still need explicit user approval. Show final text, action and destination, then wait for approval. Use same reviewed file for commit or post.
 6. Any edit after clean review requires another review.
 
-Use Pi's normal `git_publish` flow for commits. Do not run `git commit` or `gh pr create` through Bash. Never publish without the user request required by project instructions.
+Use Pi's normal `git_publish` flow for commits. Do not run `git commit` or `gh pr create` through Bash. Never publish without user request required by project instructions.
 
 ## Edit scope
 

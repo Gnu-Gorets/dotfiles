@@ -45,16 +45,41 @@ STYLESHEET = ASSETS / "webrev.css"
 SHARED = ASSETS / "shared.js"
 MARKDOWN_EXT = {".md", ".markdown", ".mdx"}
 HTML_EXT = {".html", ".htm"}
-VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
-LINK_HINTS = {"preconnect", "dns-prefetch", "prefetch", "preload", "modulepreload", "prerender"}
+VOID_TAGS = {
+    "area",
+    "base",
+    "br",
+    "col",
+    "embed",
+    "hr",
+    "img",
+    "input",
+    "link",
+    "meta",
+    "source",
+    "track",
+    "wbr",
+}
+LINK_HINTS = {
+    "preconnect",
+    "dns-prefetch",
+    "prefetch",
+    "preload",
+    "modulepreload",
+    "prerender",
+}
 COMMENT_END = re.compile(r"--!?\s*>")
 HINT_TAG = re.compile(r"<(link|meta|base|model|iframe)(?=[\t\n\f\r />])", re.IGNORECASE)
 HINT_PASSES = 5
 HINT_SCAN_BUDGET = 4
-LOSSY_REMOVAL = ("removing a tag that would load past the preview's CSP would drop other parts of the page; "
-                 "review it without --render")
-CSP_META = ('<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; '
-            'img-src data:; font-src data:">')
+LOSSY_REMOVAL = (
+    "removing a tag that would load past the preview's CSP would drop other parts of the page; "
+    "review it without --render"
+)
+CSP_META = (
+    "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; "
+    'img-src data:; font-src data:">'
+)
 STYLES = ("", "terminal")
 NOTE_KINDS = ("question", "remark", "change")
 NOTE_KEYS = {"kind", "text", "lines", "options", "multi"}
@@ -153,7 +178,9 @@ def agterm_settings() -> Path:
 def sidebar_shift(settings: Path) -> float:
     """Mirror agterm's sidebar tint formula."""
     try:
-        strength = json.loads(settings.read_text(encoding="utf-8")).get("sidebarBackgroundShift", 5)
+        strength = json.loads(settings.read_text(encoding="utf-8")).get(
+            "sidebarBackgroundShift", 5
+        )
         return (min(10, max(0, int(strength))) - 5) * 0.06
     except (OSError, ValueError, TypeError, AttributeError):
         return 0.0
@@ -163,13 +190,19 @@ def page_style() -> str:
     """Return the page look from WEBREV_STYLE: empty for the default, "terminal" for the flat revdiff-like one."""
     style = os.environ.get("WEBREV_STYLE", "")
     if style not in STYLES:
-        raise ValueError(f"WEBREV_STYLE={style!r} is not supported, use terminal or leave it unset")
+        raise ValueError(
+            f"WEBREV_STYLE={style!r} is not supported, use terminal or leave it unset"
+        )
     return style
 
 
 def fill_template(template: Path, title: str, style: str, data: object) -> str:
     libs = {}
-    for name, path in (("MARKDOWN_IT", MARKDOWN_IT), ("HIGHLIGHT", HIGHLIGHT), ("SHARED", SHARED)):
+    for name, path in (
+        ("MARKDOWN_IT", MARKDOWN_IT),
+        ("HIGHLIGHT", HIGHLIGHT),
+        ("SHARED", SHARED),
+    ):
         libs[name] = path.read_text(encoding="utf-8")
         if "</script" in libs[name].lower():
             raise ValueError(f"{path} contains </script and cannot be inlined")
@@ -202,7 +235,16 @@ class PageParser(HTMLParser):
     """PageParser holds the tokenizer settings the stamper and the check of its removals share."""
 
     # older parsers end raw text at script and style only, and would stamp tags a browser shows as text
-    CDATA_CONTENT_ELEMENTS = ("script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes")
+    CDATA_CONTENT_ELEMENTS = (
+        "script",
+        "style",
+        "textarea",
+        "title",
+        "xmp",
+        "iframe",
+        "noembed",
+        "noframes",
+    )
 
     def __init__(self, source: str) -> None:
         # a malformed character reference stops a parser that reports references apart from text
@@ -244,7 +286,9 @@ class PageTags(PageParser):
     def handle_comment(self, data: str) -> None:
         # a comment the page leaves open is reported too, some parsers dropping a trailing -- from its text
         end = self.position() + len("<!--") + len(data)
-        if self.source.startswith("<!--", self.position()) and COMMENT_END.match(self.source, end):
+        if self.source.startswith("<!--", self.position()) and COMMENT_END.match(
+            self.source, end
+        ):
             self.tags.add((end, "-->"))
 
 
@@ -269,7 +313,11 @@ class HtmlAnchors(PageParser):
         """Return the stamped document with its CSP, and the anchors in source order."""
         self.feed(self.source)
         self.close()
-        csp_at = self.csp_at if self.csp_at is not None else (1 if self.source.startswith("\ufeff") else 0)
+        csp_at = (
+            self.csp_at
+            if self.csp_at is not None
+            else (1 if self.source.startswith("\ufeff") else 0)
+        )
         self.edits.append((csp_at, CSP_META))
         parts, prev = [], 0
         for at, text in sorted(self.edits):
@@ -281,7 +329,9 @@ class HtmlAnchors(PageParser):
         # an anchor's quote can end an attribute value where HTMLParser saw a tag inside it, turning the rest of
         # that value into live attributes; only a crafted page gets here, so it is refused rather than repaired
         if self.remove_hints(out) != out:
-            raise ValueError("the page hides a tag that would load past the preview's CSP once stamped")
+            raise ValueError(
+                "the page hides a tag that would load past the preview's CSP once stamped"
+            )
         return out, self.anchors
 
     def neutralize(self, source: str) -> str:
@@ -295,7 +345,9 @@ class HtmlAnchors(PageParser):
             if out == source:
                 return source
             source = out
-        raise ValueError("the page nests tags that would load past the preview's CSP too deep to remove")
+        raise ValueError(
+            "the page nests tags that would load past the preview's CSP too deep to remove"
+        )
 
     def remove_hints(self, source: str) -> str:
         """Remove, in one pass, every tag that could load or navigate past the CSP, keeping its newlines.
@@ -318,8 +370,10 @@ class HtmlAnchors(PageParser):
             end, attrs = self.tag_attrs(source, m.end())
             budget -= (end or len(source)) - m.end()
             if budget < 0:
-                raise ValueError("the page holds too many unclosed tag openings to check for loads past "
-                                 "the preview's CSP")
+                raise ValueError(
+                    "the page holds too many unclosed tag openings to check for loads past "
+                    "the preview's CSP"
+                )
             if end is None or not self.neutralized(m.group(1).lower(), attrs):
                 continue
             # only a browser reads such a closer in svg and script text, so check_kept would miss its loss
@@ -327,7 +381,7 @@ class HtmlAnchors(PageParser):
                 raise ValueError(LOSSY_REMOVAL)
             lines = "\n" * source.count("\n", m.start(), end)
             left = f"<iframe{lines}>" if m.group(1).lower() == "iframe" else lines
-            parts += [source[prev:m.start()], left]
+            parts += [source[prev : m.start()], left]
             size += m.start() - prev + len(left)
             prev = end
             kept.append(size)
@@ -340,7 +394,9 @@ class HtmlAnchors(PageParser):
         return out
 
     @staticmethod
-    def check_kept(source: str, out: str, removed: set[int], kept: list[int], runs: list[int]) -> None:
+    def check_kept(
+        source: str, out: str, removed: set[int], kept: list[int], runs: list[int]
+    ) -> None:
         """Refuse a result that lost a tag other than the removed ones, since the page after it goes too.
 
         Tags match by their offset in source, so one a removal forms never stands in for one it took.
@@ -350,7 +406,9 @@ class HtmlAnchors(PageParser):
             i = bisect_right(kept, at) - 1
             after.add((runs[i] + at - kept[i], name))
         # a < in a name is an opening spliced into another, which a removal is meant to break up
-        if any(at not in removed and "<" not in name for at, name in PageTags(source).tags - after):
+        if any(
+            at not in removed and "<" not in name for at, name in PageTags(source).tags - after
+        ):
             raise ValueError(LOSSY_REMOVAL)
 
     @staticmethod
@@ -384,7 +442,7 @@ class HtmlAnchors(PageParser):
                 close = source.find(source[i], i + 1)
                 if close < 0:
                     return None, attrs
-                value, i = source[i + 1:close], close + 1
+                value, i = source[i + 1 : close], close + 1
             else:
                 j = i
                 while j < n and source[j] not in ws + ">":
@@ -423,11 +481,15 @@ class HtmlAnchors(PageParser):
                 continue
             if not self.source.startswith("<!--", i):
                 return False
-            abrupt = next((c for c in ("<!-->", "<!--->") if self.source.startswith(c, i)), None)
+            abrupt = next(
+                (c for c in ("<!-->", "<!--->") if self.source.startswith(c, i)), None
+            )
             if abrupt:
                 i += len(abrupt)
                 continue
-            closes = [(j, len(t)) for t in ("-->", "--!>") if (j := self.source.find(t, i + 4)) >= 0]
+            closes = [
+                (j, len(t)) for t in ("-->", "--!>") if (j := self.source.find(t, i + 4)) >= 0
+            ]
             if not closes:
                 return False
             j, n = min(closes)
@@ -450,7 +512,9 @@ class HtmlAnchors(PageParser):
         if tag == "template" or self.open_count.get("template"):
             return None
         text, line = self.get_starttag_text() or "", self.getpos()[0]
-        self.edits.append((self.position() + 1 + len(tag), f' data-webrev-a="{len(self.anchors)}"'))
+        self.edits.append(
+            (self.position() + 1 + len(tag), f' data-webrev-a="{len(self.anchors)}"')
+        )
         self.anchors.append(Anchor(line, line + text.count("\n")))
         return len(self.anchors) - 1
 
@@ -476,8 +540,10 @@ class HtmlAnchors(PageParser):
 
 def parse_note(nid: str, item: object, count: int) -> AgentNote:
     """Validate one notes-file item against a document of count lines; errors are ValueError naming nid."""
+
     def bad(msg: str) -> ValueError:
         return ValueError(f"{nid}: {msg}")
+
     if not isinstance(item, dict):
         raise bad("must be an object")
     if extra := sorted(set(item) - NOTE_KEYS):
@@ -522,7 +588,9 @@ def parse_note(nid: str, item: object, count: int) -> AgentNote:
                 raise bad("option recommended must be true or false")
             if rec and any(o.get("recommended") for o in options):
                 raise bad("only one option can be recommended")
-            options.append({"label": label, "description": desc, **({"recommended": True} if rec else {})})
+            options.append(
+                {"label": label, "description": desc, **({"recommended": True} if rec else {})}
+            )
     multi = item.get("multi", False)
     if "multi" in item and not options:
         raise bad("multi needs options")
@@ -559,8 +627,17 @@ def render(
     source = raw.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
     agent_notes = load_notes(notes, source) if notes else []
     kind = doc_kind(file)
-    data = PageData(display_path(file), kind, source, uuid.uuid4().hex, sidebar_shift(agterm_settings()), title, page_style(),
-                    agent_notes, hashlib.sha256(raw).hexdigest() if approve_plan else "")
+    data = PageData(
+        display_path(file),
+        kind,
+        source,
+        uuid.uuid4().hex,
+        sidebar_shift(agterm_settings()),
+        title,
+        page_style(),
+        agent_notes,
+        hashlib.sha256(raw).hexdigest() if approve_plan else "",
+    )
     out.write_text(build_page(data), encoding="utf-8")
 
 
@@ -572,9 +649,19 @@ def render_html(file: Path, out: Path, title: str = "", notes: Path | None = Non
     agent_notes = load_notes(notes, source) if notes else []
     nonce = uuid.uuid4().hex
     stamped, anchors = HtmlAnchors(source, nonce).stamp()
-    data = RenderPageData(display_path(file), stamped, anchors, nonce, sidebar_shift(agterm_settings()), title,
-                          page_style(), agent_notes)
-    out.write_text(fill_template(RENDER_TEMPLATE, title or file.name, data.style, data), encoding="utf-8")
+    data = RenderPageData(
+        display_path(file),
+        stamped,
+        anchors,
+        nonce,
+        sidebar_shift(agterm_settings()),
+        title,
+        page_style(),
+        agent_notes,
+    )
+    out.write_text(
+        fill_template(RENDER_TEMPLATE, title or file.name, data.style, data), encoding="utf-8"
+    )
 
 
 def fit_lines(source: str) -> list[str]:
@@ -604,7 +691,9 @@ def fit_size(source: str) -> tuple[int, int]:
 def page_zoom(page_id: str) -> float:
     try:
         win = os.environ.get("AGTERM_WINDOW_ID")
-        tree = json.loads(agtermctl("tree", "--json", *(["--window", win] if win else [])).stdout)
+        tree = json.loads(
+            agtermctl("tree", "--json", *(["--window", win] if win else [])).stdout
+        )
     except json.JSONDecodeError:
         return 1.0
     nodes = [tree]
@@ -616,7 +705,11 @@ def page_zoom(page_id: str) -> float:
         if not isinstance(node, dict):
             continue
         for page in node.get("htmlOverlays") or []:
-            if isinstance(page, dict) and page.get("id") == page_id and isinstance(page.get("zoom"), (int, float)):
+            if (
+                isinstance(page, dict)
+                and page.get("id") == page_id
+                and isinstance(page.get("zoom"), (int, float))
+            ):
                 return float(page["zoom"])
         nodes.extend(node.values())
     return 1.0
@@ -627,10 +720,24 @@ def zoom_fit(page_id: str, session: str, width: int, height: int) -> None:
     zoom = page_zoom(page_id)
     if zoom <= 0 or zoom == 1:
         return
-    res = agtermctl("session", "overlay", "resize", "--size-percent", "95", "--width", str(math.ceil(width * zoom)),
-                    "--height", str(math.ceil(height * zoom)), "--target", session)
+    res = agtermctl(
+        "session",
+        "overlay",
+        "resize",
+        "--size-percent",
+        "95",
+        "--width",
+        str(math.ceil(width * zoom)),
+        "--height",
+        str(math.ceil(height * zoom)),
+        "--target",
+        session,
+    )
     if res.returncode != 0:
-        print(f"webrev: zoom resize failed: {(res.stderr or res.stdout).strip()}", file=sys.stderr)
+        print(
+            f"webrev: zoom resize failed: {(res.stderr or res.stdout).strip()}",
+            file=sys.stderr,
+        )
 
 
 def agtermctl(*args: str) -> subprocess.CompletedProcess[str]:
@@ -657,7 +764,9 @@ def read_outcome(page_id: str) -> tuple[str, str]:
     try:
         outcome = json.loads(res.stdout)
     except json.JSONDecodeError:
-        return "error", (res.stderr or res.stdout).strip() or f"agtermctl exited {res.returncode}"
+        return "error", (
+            res.stderr or res.stdout
+        ).strip() or f"agtermctl exited {res.returncode}"
     state = outcome.get("outcome", "")
     if state not in ("submitted", "dismissed", "pending"):
         return "error", f"unexpected outcome: {res.stdout.strip()}"
@@ -701,7 +810,9 @@ def active_since(session: str, pane: str) -> object:
     """Return when this pane's active mark was last written, or None when the session shows anything else."""
     window = os.environ.get("AGTERM_WINDOW_ID")
     try:
-        tree = json.loads(agtermctl("tree", "--json", *(["--window", window] if window else [])).stdout)
+        tree = json.loads(
+            agtermctl("tree", "--json", *(["--window", window] if window else [])).stdout
+        )
     except json.JSONDecodeError:
         return None
     node = session_node(tree, session)
@@ -711,7 +822,14 @@ def active_since(session: str, pane: str) -> object:
     if token := os.environ.get("AGTERM_PANE_ID"):
         # the status write resolves the token to the pane's present role, which a swap changes
         surfaces = node.get("surfaces") or []
-        role = next((s.get("kind") for s in surfaces if isinstance(s, dict) and s.get("paneID") == token), None)
+        role = next(
+            (
+                s.get("kind")
+                for s in surfaces
+                if isinstance(s, dict) and s.get("paneID") == token
+            ),
+            None,
+        )
     return node.get("statusChangedAt") if role == (node.get("statusPane") or "left") else None
 
 
@@ -751,7 +869,10 @@ def wait_outcome(page_id: str, session: str, pane: str) -> tuple[str, str]:
 def review(file: Path, opts: ReviewOptions) -> int:
     session = os.environ.get("AGTERM_SESSION_ID")
     if not session:
-        print("webrev: AGTERM_SESSION_ID is not set; it names the agterm session to open the page in", file=sys.stderr)
+        print(
+            "webrev: AGTERM_SESSION_ID is not set; it names the agterm session to open the page in",
+            file=sys.stderr,
+        )
         return 1
     workdir = Path(tempfile.gettempdir()) / "webrev"
     workdir.mkdir(exist_ok=True)
@@ -760,7 +881,18 @@ def review(file: Path, opts: ReviewOptions) -> int:
         render_html(file, page_file, opts.title, opts.notes)
     else:
         render(file, page_file, opts.title, opts.notes, approve_plan=opts.approve_plan)
-    cmd = ["session", "overlay", "open", "--html", str(page_file), "--chromeless", "--js", "--target", session, "--json"]
+    cmd = [
+        "session",
+        "overlay",
+        "open",
+        "--html",
+        str(page_file),
+        "--chromeless",
+        "--js",
+        "--target",
+        session,
+        "--json",
+    ]
     # agterm refuses --size-percent with --pane, a pane overlay is always full; it takes points only with a percent
     points = bool(opts.fit and not opts.pane)
     if opts.pane:
@@ -774,10 +906,13 @@ def review(file: Path, opts: ReviewOptions) -> int:
     # agterm before 0.40.0 refuses point sizes for a session shown on another Mac; the page falls back to 95%
     if res.returncode != 0 and points and failure_text(res).startswith(POINTS_REFUSED):
         points = False
-        del cmd[cmd.index("--width"):cmd.index("--height") + 2]
+        del cmd[cmd.index("--width") : cmd.index("--height") + 2]
         res = agtermctl(*cmd)
     if res.returncode != 0:
-        print(f"webrev: overlay open failed: {(res.stderr or res.stdout).strip()}", file=sys.stderr)
+        print(
+            f"webrev: overlay open failed: {(res.stderr or res.stdout).strip()}",
+            file=sys.stderr,
+        )
         page_file.unlink(missing_ok=True)
         return 1
     page_id = json.loads(res.stdout)["result"]["pageID"]
@@ -786,7 +921,9 @@ def review(file: Path, opts: ReviewOptions) -> int:
         zoom_fit(page_id, session, width, height)
     if opts.output:
         write_backup(opts.output, "pending", page_id)
-    state, text = wait_outcome(page_id, session, opts.pane or os.environ.get("AGTERM_PANE", ""))
+    state, text = wait_outcome(
+        page_id, session, opts.pane or os.environ.get("AGTERM_PANE", "")
+    )
     # the file backs theme reloads while the page is up, so a killed waiter or a failed read leaves it
     if state in ("submitted", "dismissed"):
         page_file.unlink(missing_ok=True)
@@ -822,13 +959,37 @@ def main() -> int:
     p_review = sub.add_parser("review", help="open the page and wait for annotations")
     p_review.add_argument("file", type=Path)
     p_review.add_argument("--pane", choices=["left", "right"])
-    p_review.add_argument("--output", type=Path, help="backup file for the outcome, read when the waiter gave up")
-    p_review.add_argument("--title", default="", help="header title instead of the file name, for generated content")
-    p_review.add_argument("--size", type=size_percent, help="overlay size in percent, 1..100 (default 95)")
-    p_review.add_argument("--fit", action="store_true", help="size the overlay for a short draft: as wide as its longest line within 60..100 columns, as tall as its text")
-    p_review.add_argument("--notes", type=Path, help="agent notes file (JSON) pinned to the document; the result becomes JSON")
-    p_review.add_argument("--render", action="store_true", help="review an .html file as the rendered page instead of its source")
-    p_review.add_argument("--approve-plan", action="store_true", help="show plan approval notice and return revision digest in JSON")
+    p_review.add_argument(
+        "--output", type=Path, help="backup file for the outcome, read when the waiter gave up"
+    )
+    p_review.add_argument(
+        "--title",
+        default="",
+        help="header title instead of the file name, for generated content",
+    )
+    p_review.add_argument(
+        "--size", type=size_percent, help="overlay size in percent, 1..100 (default 95)"
+    )
+    p_review.add_argument(
+        "--fit",
+        action="store_true",
+        help="size the overlay for a short draft: as wide as its longest line within 60..100 columns, as tall as its text",
+    )
+    p_review.add_argument(
+        "--notes",
+        type=Path,
+        help="agent notes file (JSON) pinned to the document; the result becomes JSON",
+    )
+    p_review.add_argument(
+        "--render",
+        action="store_true",
+        help="review an .html file as the rendered page instead of its source",
+    )
+    p_review.add_argument(
+        "--approve-plan",
+        action="store_true",
+        help="show plan approval notice and return revision digest in JSON",
+    )
     p_result = sub.add_parser("result", help="read the outcome of an earlier page")
     p_result.add_argument("page_id")
     p_render = sub.add_parser("render", help="write the page without opening it")
@@ -839,13 +1000,22 @@ def main() -> int:
     p_render.add_argument("--render", action="store_true")
     args = parser.parse_args()
     if args.cmd == "review" and args.fit and (args.size is not None or args.pane):
-        print("webrev: --fit sizes the overlay itself and cannot be combined with --size or --pane", file=sys.stderr)
+        print(
+            "webrev: --fit sizes the overlay itself and cannot be combined with --size or --pane",
+            file=sys.stderr,
+        )
         return 1
     if args.cmd == "review" and args.fit and args.notes:
-        print("webrev: --fit sizes the overlay from the document alone and cannot be combined with --notes", file=sys.stderr)
+        print(
+            "webrev: --fit sizes the overlay from the document alone and cannot be combined with --notes",
+            file=sys.stderr,
+        )
         return 1
     if args.cmd == "review" and args.fit and args.render:
-        print("webrev: --fit sizes a short text draft and cannot be combined with --render", file=sys.stderr)
+        print(
+            "webrev: --fit sizes a short text draft and cannot be combined with --render",
+            file=sys.stderr,
+        )
         return 1
     if args.cmd == "review" and args.fit and args.approve_plan:
         print("webrev: --fit cannot be combined with --approve-plan", file=sys.stderr)
@@ -856,7 +1026,19 @@ def main() -> int:
     try:
         if args.cmd == "review":
             size = 95 if args.size is None else args.size
-            return review(args.file, ReviewOptions(args.pane, args.output, args.title, size, args.fit, args.notes, args.render, args.approve_plan))
+            return review(
+                args.file,
+                ReviewOptions(
+                    args.pane,
+                    args.output,
+                    args.title,
+                    size,
+                    args.fit,
+                    args.notes,
+                    args.render,
+                    args.approve_plan,
+                ),
+            )
         if args.cmd == "result":
             return result(args.page_id)
         if args.render:
