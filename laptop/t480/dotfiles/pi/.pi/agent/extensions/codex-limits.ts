@@ -1,4 +1,7 @@
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+} from "@earendil-works/pi-coding-agent";
 import { readFileSync, watch, type FSWatcher } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -7,16 +10,25 @@ const AUTH_PATH = join(homedir(), ".pi", "agent", "auth.json");
 const USAGE_URL = "https://chatgpt.com/backend-api/wham/usage";
 const REFRESH_MS = 5 * 60_000;
 
-type Window = { used_percent?: number; reset_at?: number; limit_window_seconds?: number };
+type Window = {
+  used_percent?: number;
+  reset_at?: number;
+  limit_window_seconds?: number;
+};
 
 type Usage = {
-	rate_limit?: { primary_window?: Window | null; secondary_window?: Window | null };
+  rate_limit?: {
+    primary_window?: Window | null;
+    secondary_window?: Window | null;
+  };
 };
 
 function readAuth(): { access: string; accountId?: string } | undefined {
   try {
     const auth = JSON.parse(readFileSync(AUTH_PATH, "utf8"))["openai-codex"];
-    return auth?.access ? { access: auth.access, accountId: auth.accountId } : undefined;
+    return auth?.access
+      ? { access: auth.access, accountId: auth.accountId }
+      : undefined;
   } catch {
     return undefined;
   }
@@ -34,7 +46,11 @@ function countdown(resetAt?: number): string {
   const days = Math.floor(minutes / 1440);
   const hours = Math.floor((minutes % 1440) / 60);
   const rest = minutes % 60;
-  return days ? `↻${days}d ${hours}h ${rest}m` : hours ? `↻${hours}h ${rest}m` : `↻${rest}m`;
+  return days
+    ? `↻${days}d ${hours}h ${rest}m`
+    : hours
+      ? `↻${hours}h ${rest}m`
+      : `↻${rest}m`;
 }
 
 async function readUsage(): Promise<string> {
@@ -49,12 +65,20 @@ async function readUsage(): Promise<string> {
     const response = await fetch(USAGE_URL, { headers });
     if (!response.ok) return "codex: ?";
     const usage = (await response.json()) as Usage;
-    const windows = [usage.rate_limit?.primary_window, usage.rate_limit?.secondary_window]
+    const windows = [
+      usage.rate_limit?.primary_window,
+      usage.rate_limit?.secondary_window,
+    ]
       .filter((window): window is Window => Boolean(window))
-      .sort((a, b) => (a.limit_window_seconds ?? 0) - (b.limit_window_seconds ?? 0));
+      .sort(
+        (a, b) => (a.limit_window_seconds ?? 0) - (b.limit_window_seconds ?? 0),
+      );
     if (!windows.length) return "codex: —";
     return `codex: ${windows
-      .map((window) => `${duration(window.limit_window_seconds)} ${Math.max(0, 100 - (window.used_percent ?? 0))}%${countdown(window.reset_at)}`)
+      .map(
+        (window) =>
+          `${duration(window.limit_window_seconds)} ${Math.max(0, 100 - (window.used_percent ?? 0))}%${countdown(window.reset_at)}`,
+      )
       .join(" · ")}`;
   } catch {
     return "codex: ?";
@@ -69,7 +93,10 @@ export default function codexLimitsExtension(pi: ExtensionAPI): void {
 
   const refresh = async (): Promise<void> => {
     if (!currentCtx?.ui.setStatus) return;
-    currentCtx.ui.setStatus("codex-limits", currentCtx.ui.theme.fg("muted", await readUsage()));
+    currentCtx.ui.setStatus(
+      "codex-limits",
+      currentCtx.ui.theme.fg("muted", await readUsage()),
+    );
   };
 
   pi.on("session_start", (_event, ctx) => {

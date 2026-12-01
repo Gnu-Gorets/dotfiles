@@ -14,6 +14,8 @@ Commits include staged changes only. If the index is empty, the flow shows chang
 
 If GitHub CLI reports identical head and base branches or no commits between them, `git_publish` shows what to fix without setting `isError`. This response does not mean PR creation succeeded. Push already completed. Other failures still return errors.
 
+Direct publish commands stay blocked in Bash. Pi shows its own redirect to `git_publish` without error background. Other Bash errors keep their normal color.
+
 Checks:
 
 ```sh
@@ -21,4 +23,5 @@ node --test ~/.pi/agent/extensions/tests/git-publish-confirm-*.test.mjs
 /usr/bin/python3 -B ~/.pi/agent/extensions/tests/git-publish-confirm-gui.test.py -v
 ```
 
+Set `PI_TEST_DIST` to installed `@earendil-works/pi-coding-agent/dist` directory to also test Bash guard rendering.
 GTK tests use offscreen windows, not live terminal or publish commands.

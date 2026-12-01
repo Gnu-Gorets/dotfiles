@@ -1,7 +1,10 @@
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { watch, type FSWatcher, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import type {
+  ExtensionAPI,
+  ExtensionContext,
+} from "@earendil-works/pi-coding-agent";
+import { readFileSync, watch, type FSWatcher } from "node:fs";
 import { homedir } from "node:os";
+import { dirname, join } from "node:path";
 
 const SETTINGS_PATH = join(homedir(), ".pi", "agent", "settings.json");
 
@@ -19,8 +22,14 @@ function setStatus(ctx: ExtensionContext): void {
   if (!ctx.ui.setStatus) return;
   const tier = readTier();
   const icon = tier === "normal" ? "○" : "💬";
-  const indicator = tier === "normal" ? ctx.ui.theme.fg("dim", icon) : ctx.ui.theme.fg("accent", icon);
-  ctx.ui.setStatus("pohuy", `${indicator} ${ctx.ui.theme.fg("muted", "pohuy: ")} ${ctx.ui.theme.fg("text", tier.toUpperCase())}`);
+  const indicator =
+    tier === "normal"
+      ? ctx.ui.theme.fg("dim", icon)
+      : ctx.ui.theme.fg("accent", icon);
+  ctx.ui.setStatus(
+    "pohuy",
+    `${indicator} ${ctx.ui.theme.fg("muted", "pohuy: ")} ${ctx.ui.theme.fg("text", tier.toUpperCase())}`,
+  );
 }
 
 export default function pohuyStatusExtension(pi: ExtensionAPI): void {

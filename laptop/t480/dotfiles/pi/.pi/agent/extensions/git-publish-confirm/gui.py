@@ -104,20 +104,28 @@ def run(request):
             self.editor.set_border_window_size(Gtk.TextWindowType.LEFT, 55)
             self.editor.connect_after("draw", self.draw_numbers)
             self.buffer = self.editor.get_buffer()
-            self.content_tag = self.buffer.create_tag("content", paragraph_background="#333333")
+            self.content_tag = self.buffer.create_tag(
+                "content", paragraph_background="#333333"
+            )
             self.buffer.connect("changed", self.changed)
             self.buffer.set_text(request["text"])
             scroll.add(self.editor)
             layout.pack_start(scroll, True, True, 0)
-            scroll.get_vadjustment().connect("value-changed", lambda *_: self.editor.queue_draw())
+            scroll.get_vadjustment().connect(
+                "value-changed", lambda *_: self.editor.queue_draw()
+            )
             self.show_all()
             self.editor.grab_focus()
             self.buffer.place_cursor(self.buffer.get_start_iter())
 
         def changed(self, *_):
-            self.buffer.apply_tag(self.content_tag, self.buffer.get_start_iter(), self.buffer.get_end_iter())
+            self.buffer.apply_tag(
+                self.content_tag, self.buffer.get_start_iter(), self.buffer.get_end_iter()
+            )
             digits = len(str(self.buffer.get_line_count()))
-            self.editor.set_border_window_size(Gtk.TextWindowType.LEFT, max(55, digits * 9 + 24))
+            self.editor.set_border_window_size(
+                Gtk.TextWindowType.LEFT, max(55, digits * 9 + 24)
+            )
             self.editor.queue_draw()
 
         def draw_numbers(self, view, cr):
@@ -155,14 +163,19 @@ def run(request):
 
         def drag(self, _widget, event):
             if event.button == 1:
-                self.begin_move_drag(event.button, int(event.x_root), int(event.y_root), event.time)
+                self.begin_move_drag(
+                    event.button, int(event.x_root), int(event.y_root), event.time
+                )
             return True
 
         def key_pressed(self, _widget, event):
             if event.keyval == Gdk.KEY_Escape:
                 self.finish(False)
                 return True
-            if event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and event.state & Gdk.ModifierType.CONTROL_MASK:
+            if (
+                event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter)
+                and event.state & Gdk.ModifierType.CONTROL_MASK
+            ):
                 self.finish(True)
                 return True
             return False
@@ -174,7 +187,9 @@ def run(request):
         def finish(self, submit):
             if self.result is not None:
                 return
-            text = self.buffer.get_text(self.buffer.get_start_iter(), self.buffer.get_end_iter(), True)
+            text = self.buffer.get_text(
+                self.buffer.get_start_iter(), self.buffer.get_end_iter(), True
+            )
             if submit and not text.strip():
                 self.editor.error_bell()
                 return
