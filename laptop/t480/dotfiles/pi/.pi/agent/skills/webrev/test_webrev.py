@@ -7,6 +7,7 @@ import io
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
@@ -878,11 +879,96 @@ class TestNotes(unittest.TestCase):
             source = Path(d) / "plan.md"
             source.write_bytes(b"plan\r\n")
             out = Path(d) / "page.html"
-            webrev.render(source, out, approve_plan=True)
+            with mock.patch.object(webrev, "display_path", return_value="plan.md"):
+                webrev.render(source, out, approve_plan=True)
             page = out.read_text(encoding="utf-8")
+            data = doc_data(page)
             digest = hashlib.sha256(source.read_bytes()).hexdigest()
-            self.assertEqual(doc_data(page)["plan_sha256"], digest)
+            self.assertEqual(data["path"], "plan.md")
+            self.assertEqual(data["plan_path"], str(source.resolve()))
+            self.assertEqual(data["plan_sha256"], digest)
             self.assertIn("Submit starts implementation", page)
+
+    @unittest.skipUnless(
+        shutil.which("node"), "Node.js needed for shared.js regression test"
+    )
+    def test_submit_serializes_plan_approval(self) -> None:
+        script = r"""
+const assert = require("assert");
+const fs = require("fs");
+const vm = require("vm");
+const source = fs.readFileSync(process.argv[1], "utf8");
+const resultStart = source.indexOf("const result = () => {");
+const resultEnd = source.indexOf("// revdiff output format", resultStart);
+const submitStart = source.indexOf("const submitValue = () =>");
+const submitEnd = source.indexOf(";", submitStart) + 1;
+assert(
+  resultStart >= 0 && resultEnd > resultStart && submitStart >= 0 && submitEnd > submitStart
+);
+assert(source.includes("const value = submitValue();"));
+const functions =
+  source.slice(resultStart, resultEnd) + "\n" + source.slice(submitStart, submitEnd);
+function submit(data, own = [], cards = [], answers = new Map()) {
+  const notes = new Map(own);
+  const context = {
+    data,
+    noteKeys: () => [...notes.keys()],
+    keyLines: (key) => key,
+    notes,
+    agentNotes: cards,
+    hasAnswer: (note) => answers.has(note.id),
+    answers,
+    spanText: () => "3-4",
+    output: () => "plain annotations",
+  };
+  vm.runInNewContext(functions + "\nglobalThis.submitted = submitValue();", context);
+  return context.submitted;
+}
+const plan = { path: "plan.md", plan_path: "/work/plan.md", plan_sha256: "digest" };
+assert.deepStrictEqual(JSON.parse(submit(plan)), {
+  path: "/work/plan.md", notes: [], replies: [], approve_plan: true, plan_sha256: "digest",
+});
+const card = { id: "A1" };
+const answered = submit(
+  plan,
+  [["2", "revise scope"]],
+  [card],
+  new Map([["A1", { picks: ["keep"], text: "ok" }]]),
+);
+assert.deepStrictEqual(JSON.parse(answered), {
+  path: "/work/plan.md",
+  notes: [{ lines: "2", text: "revise scope" }],
+  replies: [{ id: "A1", lines: "3-4", picks: ["keep"], text: "ok" }],
+  approve_plan: true,
+  plan_sha256: "digest",
+});
+assert.strictEqual(
+  submit({ path: "doc.md", plan_path: "", plan_sha256: "" }), "plain annotations"
+);
+const regularCard = submit(
+  { path: "doc.md", plan_path: "", plan_sha256: "" },
+  [],
+  [card],
+  new Map([["A1", { picks: ["keep"], text: "ok" }]]),
+);
+assert.deepStrictEqual(JSON.parse(regularCard), {
+  path: "doc.md",
+  notes: [],
+  replies: [{ id: "A1", lines: "3-4", picks: ["keep"], text: "ok" }],
+});
+"""
+        result = subprocess.run(
+            [
+                shutil.which("node"),
+                "-e",
+                script,
+                str(Path(__file__).parent / "assets" / "shared.js"),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_render_with_notes(self) -> None:
         with tempfile.TemporaryDirectory() as d:
@@ -947,7 +1033,9 @@ class TestNotes(unittest.TestCase):
             with (
                 mock.patch.dict(os.environ, {"AGTERM_SESSION_ID": "S"}),
                 mock.patch.object(webrev, "agtermctl", return_value=opened),
-                mock.patch.object(webrev, "wait_outcome", return_value=("submitted", result)),
+                mock.patch.object(
+                    webrev, "wait_outcome", return_value=("submitted", result)
+                ),
                 mock.patch("sys.stdout", out),
                 mock.patch("sys.stderr"),
             ):
@@ -956,6 +1044,37 @@ class TestNotes(unittest.TestCase):
                 )
             self.assertEqual(out.getvalue(), result)
             self.assertEqual(backup.read_text(encoding="utf-8"), result)
+
+    def test_review_plan_approval_returns_json_payload(self) -> None:
+        opened = done(0, json.dumps({"result": {"pageID": "P"}}))
+        with tempfile.TemporaryDirectory() as d:
+            doc = Path(d) / "plan.md"
+            doc.write_text("plan\n", encoding="utf-8")
+            value = json.dumps(
+                {
+                    "approve_plan": True,
+                    "path": str(doc.resolve()),
+                    "plan_sha256": hashlib.sha256(doc.read_bytes()).hexdigest(),
+                    "notes": [],
+                    "replies": [],
+                }
+            )
+            backup = Path(d) / "result"
+            out = io.StringIO()
+            with (
+                mock.patch.dict(os.environ, {"AGTERM_SESSION_ID": "S"}),
+                mock.patch.object(webrev, "agtermctl", return_value=opened),
+                mock.patch.object(
+                    webrev, "wait_outcome", return_value=("submitted", value)
+                ),
+                mock.patch("sys.stdout", out),
+                mock.patch("sys.stderr"),
+            ):
+                self.assertEqual(
+                    webrev.review(doc, ReviewOptions(output=backup, approve_plan=True)), 0
+                )
+            self.assertEqual(out.getvalue(), value)
+            self.assertEqual(backup.read_text(encoding="utf-8"), value)
 
     def test_result_passes_json_result(self) -> None:
         value = '{"path": "a.md", "notes": [], "replies": []}'

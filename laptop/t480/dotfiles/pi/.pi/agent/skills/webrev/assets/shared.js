@@ -395,7 +395,7 @@ const buildCard = (n) => {
   return card;
 };
 
-// with agent notes the result is json, so a reply can never be read as one of the user's notes
+// Cards need JSON so replies cannot be mistaken for user notes; plan approval also needs JSON when notes are empty
 const result = () => {
   const own = noteKeys().map((k) => ({
     lines: k === "file" ? null : keyLines(k),
@@ -411,7 +411,15 @@ const result = () => {
       ...(a.none && { none: true }),
     };
   });
-  return JSON.stringify({ path: data.path, notes: own, replies });
+  return JSON.stringify({
+    path: data.plan_sha256 ? data.plan_path : data.path,
+    notes: own,
+    replies,
+    ...(data.plan_sha256 && {
+      approve_plan: true,
+      plan_sha256: data.plan_sha256,
+    }),
+  });
 };
 
 // revdiff output format: "## path:line ( )" for context lines, "## path (file-level)" for file notes
@@ -431,6 +439,7 @@ const output = () => {
     })
     .join("\n");
 };
+const submitValue = () => (agentNotes.length || data.plan_sha256 ? result() : output());
 
 const submitBtn = document.getElementById("submit-btn");
 const submitLabel = submitBtn.innerHTML;
@@ -457,7 +466,7 @@ const submit = () => {
     refuseSubmit(open);
     return;
   }
-  const value = agentNotes.length ? result() : output();
+  const value = submitValue();
   agterm
     .request("session.overlay.submit", { args: { value } })
     .then(clearSaved)

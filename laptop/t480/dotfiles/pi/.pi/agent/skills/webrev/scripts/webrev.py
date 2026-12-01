@@ -7,7 +7,7 @@ Usage:
                                                                 with --notes the agent's notes are pinned to the
                                                                 document and the result is a JSON object;
                                                                 --render shows an .html or .htm file as it looks;
-                                                                --approve-plan confirms plan approval and returns its digest
+                                                                --approve-plan returns approval JSON with source digest
     webrev.py result PAGE_ID                                    read the outcome of an earlier page
     webrev.py render FILE OUT [--notes NOTES] [--render]        write the page without opening it
 
@@ -125,6 +125,7 @@ class PageData:
     style: str = ""
     agent_notes: list[AgentNote] = field(default_factory=list)
     plan_sha256: str = ""
+    plan_path: str = ""
 
 
 @dataclass
@@ -637,6 +638,7 @@ def render(
         page_style(),
         agent_notes,
         hashlib.sha256(raw).hexdigest() if approve_plan else "",
+        str(file.resolve()) if approve_plan else "",
     )
     out.write_text(build_page(data), encoding="utf-8")
 
