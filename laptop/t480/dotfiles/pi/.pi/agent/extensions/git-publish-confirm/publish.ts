@@ -101,6 +101,17 @@ export async function reviewAndPublish(input: Proposal, cwd: string, signal: Abo
   try {
     if (input.action === "pr") {
       const published = await pushAndCreatePullRequest(guardedExec, cwd, message.title, message.description);
+      if (published.code !== 0 && published.command === "gh pr create") {
+        const { output } = published;
+        const sameBranch = /^head branch "([^"\r\n]+)" is the same as base branch "\1", cannot create a pull request$/.test(output);
+        const noCommits = /^pull request create failed: GraphQL: No commits between \S+ and \S+ \(createPullRequest\)$/.test(output);
+        if (sameBranch || noCommits) {
+          const next = sameBranch
+            ? "Switch to or create another branch with commits to propose."
+            : "Commit intended changes with git_publish or switch branches. Head must contain commits not in base.";
+          return result(`PR not created. Push completed. ${next}\n\n${output}`);
+        }
+      }
       return result(published.output || (published.code === 0 ? "Pull request created." : `${published.command} failed.`), published.code !== 0);
     }
     const dir = await mkdtemp(join(tmpdir(), "pi-git-commit-"));

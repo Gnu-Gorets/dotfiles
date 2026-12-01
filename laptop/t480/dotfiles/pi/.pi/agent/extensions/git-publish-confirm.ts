@@ -23,7 +23,7 @@ export default function (pi: ExtensionAPI) {
     promptGuidelines: [
       "Use this tool instead of shell commands for git commit and gh pr create.",
       "Call commit only after user requests one. If no files are staged, git_publish shows changed paths and asks before staging them.",
-      "Call pr only after user requests one; never create it as an implicit follow-up.",
+      "Call git_publish with action pr only after user requests it. First check that head differs from base and has commits not in base. Uncommitted changes do not count.",
     ],
     parameters: params,
 
