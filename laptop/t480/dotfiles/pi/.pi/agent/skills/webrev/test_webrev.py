@@ -1446,11 +1446,95 @@ class TestRender(unittest.TestCase):
             file.write_text("<p>safe</p>", encoding="utf-8")
             webrev.render_html(file, out)
             page = out.read_text(encoding="utf-8")
-        self.assertIn('<iframe id="frame" sandbox="allow-same-origin"', page)
-        self.assertNotIn('sandbox="allow-same-origin allow-scripts"', page)
+        iframe = re.search(r'<iframe\b[^>]*\sid="frame"[^>]*>', page)
+        self.assertIsNotNone(iframe)
+        self.assertRegex(iframe.group(), r'\ssandbox="allow-same-origin"')
         self.assertIn("default-src 'none'", doc_data(page)["stamped"])
         self.assertIn("img-src data:", doc_data(page)["stamped"])
         self.assertIn("font-src data:", doc_data(page)["stamped"])
+
+    @unittest.skipUnless(shutil.which("chromium"), "Chromium needed for preview checks")
+    def test_file_slot_scroll_and_navigation(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            file = root / "page.html"
+            out = root / "review.html"
+            cards = root / "cards.json"
+            file.write_text(
+                '<h1>Start</h1>\n<div style="height:3000px"></div>\n<h2>End</h2>',
+                encoding="utf-8",
+            )
+            cards.write_text(
+                json.dumps([
+                    {
+                        "kind": "question",
+                        "text": "File question",
+                        "lines": None,
+                        "options": [{"label": "Yes"}, {"label": "No"}],
+                    },
+                    *[{"kind": "remark", "text": "File remark", "lines": None}] * 16,
+                ]),
+                encoding="utf-8",
+            )
+            webrev.render_html(file, out, notes=cards)
+            script = """<script>
+const find = (selector) => document.querySelector(selector);
+const frame = find('#frame');
+frame.addEventListener('load', () => {
+  const slot = find('#file-slot');
+  const win = frame.contentWindow;
+  const assert = (ok, reason) => { if (!ok) throw Error(reason); };
+  const key = (key) => document.dispatchEvent(new KeyboardEvent('keydown', {key}));
+  const save = (text) => {
+    find('.editor textarea').value = text;
+    find('.editor [data-act="save"]').click();
+  };
+  try {
+    find('#file-btn').click();
+    assert(slot.classList.contains('tall'), 'expected tall slot');
+    slot.scrollTop = 100;
+    assert(slot.scrollTop > 0 && slot.firstElementChild.getBoundingClientRect().top >=
+      slot.getBoundingClientRect().top, 'sticky file label');
+    save('File note');
+    key('End');
+    key('a');
+    assert(win.scrollY > 900 && slot.getBoundingClientRect().bottom <
+      find('#float').getBoundingClientRect().top, 'file slot did not scroll out');
+    save('End note');
+    key('n');
+    assert(win.scrollY === 0 && slot.classList.contains('cur'), 'jump to file note');
+    key('n');
+    assert(win.scrollY > 900, 'note cursor did not move to end');
+    key('p');
+    assert(win.scrollY === 0 && slot.classList.contains('cur'), 'reverse jump to file');
+    key('End');
+    find('#submit-btn').click();
+    assert(win.scrollY === 0 && slot.contains(document.activeElement), 'jump to question');
+    find('#file-btn').click();
+    find('#view').dispatchEvent(new WheelEvent('wheel', {bubbles: true, deltaY: 2000}));
+    assert(win.scrollY > 900, 'scroll with editor open');
+    find('#file-btn').click();
+    assert(win.scrollY === 0 && document.activeElement === find('.editor textarea'),
+      'reveal current file editor');
+    document.body.dataset.previewCheck = 'passed';
+  } catch (error) {
+    document.body.dataset.previewCheck = error.message;
+  }
+});
+</script>"""
+            with out.open("a", encoding="utf-8") as page:
+                page.write(script)
+            result = subprocess.run(
+                [
+                    shutil.which("chromium"), "--headless", "--no-first-run",
+                    "--disable-background-networking", "--no-proxy-server",
+                    "--dump-dom", "--virtual-time-budget=3000", "--window-size=900,700",
+                    f"--user-data-dir={root / 'profile'}", out.as_uri(),
+                ],
+                capture_output=True, text=True, check=True, timeout=20,
+            )
+        match = re.search(r'<body\b[^>]*\bdata-preview-check="([^"]+)"', result.stdout)
+        self.assertEqual(match.group(1) if match else None, "passed")
 
     def test_removed_hints_preserve_note_source_lines(self) -> None:
         source = '<!doctype html>\n<base\n href="https://example.test/">\n<p>target</p>\n'

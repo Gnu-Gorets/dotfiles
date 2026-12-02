@@ -150,6 +150,20 @@
       #file-slot {
         margin-bottom: 8px;
       }
+      #float #file-slot > .slot-head {
+        display: block;
+        width: fit-content;
+        padding: 0 6px;
+        margin-bottom: 2px;
+        border-radius: 3px;
+        background: var(--page);
+        cursor: default;
+      }
+      #float #file-slot.tall > .slot-head {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+      }
       /* taller than the view it scrolls on its own; the padding keeps a missing card's outline from being clipped */
       #float .slot.tall {
         max-height: calc(100vh - var(--top) - var(--bottom) - 10px);
@@ -246,6 +260,7 @@
           <div id="float">
             <div id="top">
               <div id="file-slot" class="slot">
+                <div class="slot-head">file note</div>
                 <div class="cards"></div>
                 <div class="mine"></div>
               </div>
@@ -482,8 +497,13 @@
           place();
           const r = node.getBoundingClientRect();
           const v = box.getBoundingClientRect();
-          if (r.top < v.top + 3 || r.height > v.height - 6)
-            box.scrollTop += r.top - v.top - 3;
+          const labelHeight =
+            box === fileSlot && box.classList.contains("tall")
+              ? box.querySelector(".slot-head").offsetHeight
+              : 0;
+          const visibleTop = v.top + labelHeight;
+          if (r.top < visibleTop + 3 || r.height > v.bottom - visibleTop - 6)
+            box.scrollTop += r.top - visibleTop - 3;
           else if (r.bottom > v.bottom - 3)
             box.scrollTop += r.bottom - v.bottom + 3;
         };
@@ -494,6 +514,13 @@
           s.classList.remove("off");
           const el = s.dataset.key && keyEl(s.dataset.key);
           if (!el) {
+            if (s === fileSlot && win && win.scrollY > 0) {
+              // Paging resets note navigation. Keep its cursor on file jumps.
+              const pos = notePos;
+              pageTo(0, first);
+              notePos = pos;
+              fileSlot.classList.toggle("cur", pos === "file");
+            }
             scrollBox(s, node);
             return;
           }
@@ -529,7 +556,7 @@
         const reveal = (node, block) => {
           showAt(node, block);
           const s = node.closest(".slot");
-          if (!s) return;
+          if (!s || s === fileSlot) return;
           const r = node.getBoundingClientRect();
           const v = floatEl.getBoundingClientRect();
           const by =
@@ -588,12 +615,14 @@
               s.scrollHeight - (tall ? 6 : 0) > h - 16,
             );
           };
+          topEl.style.top = `${8 - (win ? win.scrollY : 0)}px`;
           setTall(fileSlot);
-          let y = topEl.offsetHeight
-            ? topEl.offsetTop + topEl.offsetHeight + 6
-            : 8;
+          const fileTop = topEl.offsetTop + fileSlot.offsetTop;
+          const fileBottom = fileTop + fileSlot.offsetHeight;
+          const fileShown = fileSlot.offsetHeight > 0 && fileBottom > 0;
+          let y = fileShown ? topEl.offsetTop + topEl.offsetHeight + 6 : 8;
           const seen = new Set();
-          // every size and rect is read before any position is written
+          // Read all element slot geometry before writing their positions.
           const rows = Array.from(slotsEl.children, (s) => {
             const el = keyEl(s.dataset.key);
             s.classList.toggle("loose", !el);
@@ -632,12 +661,16 @@
               !parked.has(s) &&
               !(s.classList.contains("off") && !s.querySelector(".editor")),
           );
-          // the file-level block and the boxes of elements no longer in the page keep their places at the top
-          if (fileSlot.offsetHeight) {
+          // File notes scroll away, so they set no fixed lower bound.
+          if (fileShown) {
             const l = topEl.offsetLeft + fileSlot.offsetLeft;
-            const t = topEl.offsetTop + fileSlot.offsetTop;
-            const b = t + fileSlot.offsetHeight;
-            fixed.push({ l, r: l + fileSlot.offsetWidth, t, b, low: b });
+            fixed.push({
+              l,
+              r: l + fileSlot.offsetWidth,
+              t: fileTop,
+              b: fileBottom,
+              low: -Infinity,
+            });
           }
           const looseTop = new Map();
           for (const { s, el, sw, sh } of rows) {
@@ -1061,7 +1094,11 @@
           return keys;
         };
 
-        const fileNote = () => openEditor("file");
+        const fileNote = () => {
+          const ed = editing && fileSlot.querySelector(".editor");
+          if (ed) revealEditor(ed);
+          openEditor("file");
+        };
         document.getElementById("file-btn").addEventListener("click", fileNote);
         floatBtn.addEventListener("click", () => showFloats(floatsOff));
         // boxes can overlap, so raise the one clicked, focused or jumped to
@@ -1075,6 +1112,13 @@
           raise(ev.target.closest && ev.target.closest("#float .slot"));
         floatEl.addEventListener("pointerdown", raiseAt);
         floatEl.addEventListener("focusin", raiseAt);
+        fileSlot.addEventListener("focusin", (ev) => {
+          if (
+            ev.target.getBoundingClientRect().bottom <
+            floatEl.getBoundingClientRect().top
+          )
+            showAt(ev.target, "nearest");
+        });
         submitBtn.addEventListener("click", () => {
           disarmSubmit();
           submit();

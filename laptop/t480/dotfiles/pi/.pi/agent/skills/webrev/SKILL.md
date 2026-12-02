@@ -78,7 +78,7 @@ python3 ~/.pi/agent/skills/webrev/scripts/webrev.py review "/ABSOLUTE/PAGE.html"
 
 Scripts do not run and preview makes no network requests. Remote images, fonts, stylesheets and frames do not load; inline CSS and `data:` images and fonts work. Text cannot be selected, links are not followed, hover effects are absent, and `<details>` elements are open. Preview removes tags that could trigger loading or redirects, including `base`, `model`, meta refresh and link hints. It also removes those tags when shown as source text. Embedded `srcdoc` frames appear empty. If dangerous tags remain after sanitization, review exits before opening page.
 
-Notes attach to innermost clicked elements and cover their source lines. Cards attach to most specific visible elements on those lines. Use `s` or Hide notes to hide notes and cards. `--fit` is not supported with `--render`.
+Notes attach to innermost clicked elements and cover their source lines. Cards attach to most specific visible elements on those lines. File-level notes and cards scroll with page content. Jumping to either returns preview to top. Use `s` or Hide notes to hide notes and cards. `--fit` is not supported with `--render`.
 
 ## Keyboard controls
 
