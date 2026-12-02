@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo='melonamin/agterm-linux'
+package='agterm-linux-bin'
+
+for command in curl python3 pacman sudo; do
+    if ! command -v "$command" >/dev/null 2>&1; then
+        printf 'Error: required command not found: %s\n' "$command" >&2
+        exit 1
+    fi
+done
+
+release=$(curl -fsSL "https://api.github.com/repos/$repo/releases/latest")
+asset=$(python3 -c '
+import json, re, sys
+release = json.load(sys.stdin)
+assets = [a for a in release.get("assets", []) if re.fullmatch(r"agterm-linux-bin-[0-9][0-9A-Za-z.+~_-]*-x86_64\.pkg\.tar\.zst", a["name"])]
+if release.get("draft") or release.get("prerelease") or not assets:
+    raise SystemExit("Error: latest stable Arch x86_64 package not found")
+print(assets[0]["browser_download_url"])
+' <<<"$release")
+
+latest=$(python3 -c 'import re,sys; name=sys.argv[1].rsplit("/",1)[-1]; m=re.fullmatch(r"agterm-linux-bin-(.+)-x86_64\.pkg\.tar\.zst", name); print(m.group(1) if m else "")' "$asset")
+if [[ -z $latest ]]; then
+    printf 'Error: could not read version from package name\n' >&2
+    exit 1
+fi
+
+if installed=$(pacman -Q "$package" 2>/dev/null); then
+    current=${installed##* }
+    if [[ $current == "$latest" ]]; then
+        printf 'agterm-linux is already up to date (%s).\n' "$current"
+        exit 0
+    fi
+    printf 'Updating agterm-linux: %s -> %s\n' "$current" "$latest"
+else
+    printf 'Installing agterm-linux %s\n' "$latest"
+fi
+
+tmpdir=$(mktemp -d)
+trap 'rm -rf "$tmpdir"' EXIT
+curl -fL "$asset" -o "$tmpdir/agterm.pkg.tar.zst"
+sudo pacman -U "$tmpdir/agterm.pkg.tar.zst"
