@@ -3,6 +3,7 @@
   "theme": "hackerman",
   "defaultProvider": "openai-codex-2",
   "defaultModel": "gpt-6-luna",
+  "enabledModels": ["*/gpt-6-luna", "*/gpt-6.[2-9]*-[!at]*"],
   "defaultThinkingLevel": "medium",
   "collapseChangelog": true,
   "quietStartup": true,
