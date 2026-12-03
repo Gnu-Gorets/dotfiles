@@ -887,7 +887,7 @@ class TestNotes(unittest.TestCase):
             self.assertEqual(data["path"], "plan.md")
             self.assertEqual(data["plan_path"], str(source.resolve()))
             self.assertEqual(data["plan_sha256"], digest)
-            self.assertIn("Submit starts implementation", page)
+            self.assertIn('id="approval-notice" hidden>Edits require review before implementation.</span>', page)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js needed for shared.js regression test")
     def test_submit_serializes_plan_approval(self) -> None:
@@ -995,7 +995,15 @@ assert.deepStrictEqual(JSON.parse(regularCard), {
             mock.patch.object(webrev, "review", return_value=0) as m,
         ):
             self.assertEqual(webrev.main(), 0)
-        self.assertTrue(m.call_args.args[1].approve_plan)
+        self.assertEqual(m.call_args.args[1], ReviewOptions(size=90, approve_plan=True))
+        with (
+            mock.patch.object(
+                sys, "argv", ["webrev.py", "review", "plan.md", "--approve-plan", "--size", "80"]
+            ),
+            mock.patch.object(webrev, "review", return_value=0) as m,
+        ):
+            self.assertEqual(webrev.main(), 0)
+        self.assertEqual(m.call_args.args[1], ReviewOptions(size=80, approve_plan=True))
         with (
             mock.patch.object(
                 sys, "argv", ["webrev.py", "render", "a.md", "out.html", "--notes", "n.json"]

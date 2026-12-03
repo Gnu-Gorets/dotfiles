@@ -988,7 +988,7 @@ def main() -> int:
         help="header title instead of the file name, for generated content",
     )
     p_review.add_argument(
-        "--size", type=size_percent, help="overlay size in percent, 1..100 (default 95)"
+        "--size", type=size_percent, help="overlay size in percent, 1..100 (default 90 for plan approval, 95 otherwise)"
     )
     p_review.add_argument(
         "--fit",
@@ -1045,7 +1045,7 @@ def main() -> int:
         return 1
     try:
         if args.cmd == "review":
-            size = 95 if args.size is None else args.size
+            size = args.size if args.size is not None else (90 if args.approve_plan else 95)
             return review(
                 args.file,
                 ReviewOptions(

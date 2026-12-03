@@ -23,7 +23,7 @@ After safe research, write your provisional backlog plan with known facts and un
 
 Open plan for Submit before implementation. For each unresolved choice between viable options, pin `question` with `options` to its plan block via `--notes`. Omit `multi` for radio buttons. Do not invent choices or present unverified alternatives as facts. Use normal review if no real decision remains.
 
-For implementation requests, share plan path and use `--approve-plan` on every round. Its panel explains Submit; no separate chat announcement or confirmation is required. Always pass `--output` with fresh absolute path in private temporary directory. Bash combines stdout and stderr; read JSON from output file after exit `0`, not from tool transcript.
+For implementation requests, share plan path and use `--approve-plan` on every round. Its panel shows when edits need review; no separate chat confirmation is required. Default overlay size for plan approval is 90%; `--size` overrides it. Always pass `--output` with fresh absolute path in private temporary directory. Bash combines stdout and stderr; read JSON from output file after exit `0`, not from tool transcript.
 
 ```sh
 python3 ~/.pi/agent/skills/webrev/scripts/webrev.py review "/ABSOLUTE/PLAN.md" --approve-plan --output "/PRIVATE_TEMP/RESULT"
