@@ -1116,16 +1116,19 @@ const badge = () => submit.querySelector('.unanswered-count')?.textContent;
 const notice = find('#approval-notice');
 const label = (text, starts) => submit.textContent.startsWith(text) && notice.textContent.startsWith(starts);
 try {
-  check(!notice.hidden && submit.getAttribute('aria-describedby') === notice.id, 'plan notice hidden or unlinked');
-  const header = find('header');
-  const bar = header.getBoundingClientRect();
-  const right = bar.right - parseFloat(getComputedStyle(header).paddingRight);
-  const row = notice.getBoundingClientRect();
-  const buttons = [...header.querySelectorAll('button')].filter((button) => button.getClientRects().length);
-  check(buttons.every((button) => button.getBoundingClientRect().bottom <= row.top), 'notice must sit below buttons');
-  check(Math.abs(submit.getBoundingClientRect().right - right) < 1 &&
-    Math.abs(row.right - right) < 1 && getComputedStyle(notice).textAlign === 'end', 'toolbar right alignment');
-  check(row.bottom <= bar.bottom && bar.right <= document.documentElement.clientWidth, 'toolbar overflow');
+  check(notice.hidden === !card && submit.getAttribute('aria-describedby') === notice.id,
+    'notice visibility must match pending questions');
+  if (!notice.hidden) {
+    const header = find('header');
+    const bar = header.getBoundingClientRect();
+    const right = bar.right - parseFloat(getComputedStyle(header).paddingRight);
+    const row = notice.getBoundingClientRect();
+    const buttons = [...header.querySelectorAll('button')].filter((button) => button.getClientRects().length);
+    check(buttons.every((button) => button.getBoundingClientRect().bottom <= row.top), 'notice must sit below buttons');
+    check(Math.abs(submit.getBoundingClientRect().right - right) < 1 &&
+      Math.abs(row.right - right) < 1 && getComputedStyle(notice).textAlign === 'end', 'toolbar right alignment');
+    check(row.bottom <= bar.bottom && bar.right <= document.documentElement.clientWidth, 'toolbar overflow');
+  }
   if (card) {
     const choice = card.querySelector('input');
     check(label('Answer questions', 'Answer all') && badge() === '1', 'initial question and count');
@@ -1151,7 +1154,8 @@ try {
     find('.editor [data-act="delete"]').click();
     check(label('Submit decisions', 'Review again'), 'decisions do not approve revised plan');
   } else {
-    check(label('Approve plan', 'Approval starts'), 'clean approval label');
+    check(submit.textContent.startsWith('Approve plan') && notice.hidden && !notice.textContent,
+      'clean approval has no notice');
   }
   key(document, 'j');
   key(document, 'q');

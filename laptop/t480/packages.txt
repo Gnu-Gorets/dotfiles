@@ -146,7 +146,6 @@ gnupg
 gnutls
 go
 gobject-introspection-runtime
-gperf
 gperftools
 gpgme
 gpgmepp
@@ -372,6 +371,7 @@ libraqm
 libraw
 libraw1394
 librewolf
+librice
 librist
 librsvg
 libsamplerate
@@ -645,7 +645,6 @@ slop
 smartmontools
 snappy
 sndio
-socat
 sord
 sound-theme-freedesktop
 source-highlight
