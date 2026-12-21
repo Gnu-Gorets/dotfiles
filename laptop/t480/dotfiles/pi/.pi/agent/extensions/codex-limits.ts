@@ -19,6 +19,7 @@ const REFRESH_MS = 5 * 60_000;
 const PANEL_TITLE = "Limits and attention";
 const PANEL_DIR = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "agterm", "chatgpt-usage");
 const LEGACY_PANEL = join(PANEL_DIR, "panel.html");
+const LEGACY_CACHE_PANEL_DIR = join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "pi-codex-limits");
 const execFile = promisify(exec);
 
 type Window = {
@@ -185,6 +186,12 @@ async function updateLimitsPanel(window: string, socket: string, directory: stri
     { id: string; checkedAt: number } | null;
   // agterm shows the basename before WebKit supplies the document title.
   const file = join(directory, PANEL_TITLE);
+  const ownedFiles = new Set([
+    file, oldFile, LEGACY_PANEL,
+    // Legacy cache paths identify restored panels; their HTML is not reused.
+    join(LEGACY_CACHE_PANEL_DIR, `${window}.html`),
+    join(LEGACY_CACHE_PANEL_DIR, window, PANEL_TITLE),
+  ]);
   const ctl = async (...args: string[]) => {
     const { stdout } = await execFile("agtermctl", [...args, "--window", window, "--socket", socket, "--json"], { timeout: 3000 });
     const reply = JSON.parse(stdout);
@@ -193,7 +200,7 @@ async function updateLimitsPanel(window: string, socket: string, directory: stri
   };
   type Panel = { id: string; file: string; state?: string; height?: number; collapsed?: boolean };
   const inspect = async () => (await ctl("tree")).tree.sidebarPanel as Panel | undefined;
-  const foreign = (panel?: Panel) => panel && panel.file !== file && panel.file !== oldFile && panel.file !== LEGACY_PANEL;
+  const foreign = (panel?: Panel) => panel && !ownedFiles.has(panel.file);
   const waitForPanel = async (predicate: (panel?: Panel) => boolean) => {
     for (let attempt = 0; active(); attempt++) {
       try {
