@@ -4,12 +4,12 @@ import type {
 } from "@earendil-works/pi-coding-agent";
 import { execFile as exec, spawn } from "node:child_process";
 import { readFileSync, watch, type FSWatcher } from "node:fs";
-import { link, mkdir, open as openFile, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { mkdir, open as openFile, readFile, rename, unlink, writeFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { randomUUID } from "node:crypto";
 import { promisify } from "node:util";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 
 const AGENT_DIR = join(homedir(), ".pi", "agent");
 const AUTH_PATH = join(AGENT_DIR, "auth.json");
@@ -17,8 +17,9 @@ const MULTI_PASS_PATH = join(AGENT_DIR, "multi-pass.json");
 const USAGE_URL = "https://chatgpt.com/backend-api/wham/usage";
 const REFRESH_MS = 5 * 60_000;
 const PANEL_TITLE = "Limits and attention";
-const PANEL_DIR = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "agterm", "chatgpt-usage");
-const LEGACY_PANEL = join(PANEL_DIR, "panel.html");
+const stateHome = process.env.XDG_STATE_HOME || "";
+const PANEL_DIR = join(isAbsolute(stateHome) ? stateHome : join(homedir(), ".local", "state"), "pi-codex-limits");
+const LEGACY_CONFIG_PANEL_DIR = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "agterm", "chatgpt-usage");
 const LEGACY_CACHE_PANEL_DIR = join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "pi-codex-limits");
 const execFile = promisify(exec);
 
@@ -181,17 +182,17 @@ export async function refreshLimitsPanel(
 
 async function updateLimitsPanel(window: string, socket: string, directory: string,
   active: () => boolean, pause: () => Promise<void>, force: boolean): Promise<void> {
-  const oldFile = join(PANEL_DIR, `${window}.html`);
   const marker = join(directory, "page.json");
   const previous = await readFile(marker, "utf8").then((text) => JSON.parse(text)).catch(() => null) as
     { id: string; checkedAt: number } | null;
   // agterm shows the basename before WebKit supplies the document title.
   const file = join(directory, PANEL_TITLE);
   const ownedFiles = new Set([
-    file, oldFile, LEGACY_PANEL,
-    // Legacy cache paths identify restored panels; their HTML is not reused.
-    join(LEGACY_CACHE_PANEL_DIR, `${window}.html`),
-    join(LEGACY_CACHE_PANEL_DIR, window, PANEL_TITLE),
+    file, join(LEGACY_CONFIG_PANEL_DIR, "panel.html"),
+    // Match old registrations without reading their files.
+    ...[LEGACY_CONFIG_PANEL_DIR, LEGACY_CACHE_PANEL_DIR].flatMap((root) => [
+      join(root, `${window}.html`), join(root, window, PANEL_TITLE),
+    ]),
   ]);
   const ctl = async (...args: string[]) => {
     const { stdout } = await execFile("agtermctl", [...args, "--window", window, "--socket", socket, "--json"], { timeout: 3000 });
@@ -219,13 +220,7 @@ async function updateLimitsPanel(window: string, socket: string, directory: stri
     return pageID as string;
   };
   const settled = (panel?: Panel) => panel?.file !== file || panel.state !== "loading";
-  let cached = await readFile(file, "utf8").catch(() => undefined);
-  if (!cached) {
-    await link(oldFile, file).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== "ENOENT" && error.code !== "EEXIST") throw error;
-    });
-    cached = await readFile(file, "utf8").catch(() => undefined);
-  }
+  const cached = await readFile(file, "utf8").catch(() => undefined);
   const initial = await waitForPanel(() => true);
   if (!initial || !active() || foreign(initial.panel)) return;
   const existing = initial.panel;

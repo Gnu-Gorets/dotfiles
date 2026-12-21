@@ -24,7 +24,7 @@ test("shows active Codex quota and ignores late replies after switching", async 
 
   const env = { ...process.env };
   t.after(() => {
-    for (const name of ["HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "AGTERM_WINDOW_ID", "AGTERM_SOCKET", "PATH", "PANEL_FIXTURE"]) {
+    for (const name of ["HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "AGTERM_WINDOW_ID", "AGTERM_SOCKET", "PATH", "PANEL_FIXTURE"]) {
       if (env[name] === undefined) delete process.env[name];
       else process.env[name] = env[name];
     }
@@ -32,9 +32,11 @@ test("shows active Codex quota and ignores late replies after switching", async 
   const originalHome = process.env.HOME;
   const cacheHome = join(home, "cache");
   const configHome = join(home, "config");
+  const stateHome = join(home, "state");
   process.env.HOME = home;
   process.env.XDG_CACHE_HOME = cacheHome;
   process.env.XDG_CONFIG_HOME = configHome;
+  process.env.XDG_STATE_HOME = stateHome;
   delete process.env.AGTERM_SOCKET;
   const { default: codexLimits, refreshLimitsPanel } = await import("../codex-limits.ts").finally(() => {
     if (originalHome === undefined) delete process.env.HOME;
@@ -111,7 +113,8 @@ test("shows active Codex quota and ignores late replies after switching", async 
     process.env.PANEL_FIXTURE = fixture;
     process.env.AGTERM_SOCKET = join(home, "fake.sock");
     const window = "12345678-1234-1234-1234-123456789abc";
-    const panelDir = join(configHome, "agterm", "chatgpt-usage");
+    const legacyConfigDir = join(configHome, "agterm", "chatgpt-usage");
+    const panelDir = join(stateHome, "pi-codex-limits");
     const panelTitle = "Limits and attention";
     process.env.AGTERM_WINDOW_ID = window;
     writeFileSync(join(home, "agtermctl"), `#!${process.execPath}
@@ -139,7 +142,7 @@ console.log(JSON.stringify({ok:true,result:{pageID:panel?.id,tree:{sidebarPanel:
     await refresh({ file: "/unrelated.html" });
     assert.deepEqual(commands().map(([verb]) => verb), ["tree"]);
 
-    const oldFile = join(panelDir, "panel.html");
+    const oldFile = join(legacyConfigDir, "panel.html");
     await refresh({ file: oldFile, collapsed: true });
     assert.deepEqual(actions(), ["open", "collapse"]);
     const file = commands().find((args) => args[2] === "open")[4];
@@ -188,16 +191,15 @@ console.log(JSON.stringify({ok:true,result:{pageID:panel?.id,tree:{sidebarPanel:
     assert.equal(seen().id, current().id);
 
     const legacyCacheDir = join(cacheHome, "pi-codex-limits");
-    for (const [layout, legacyWindow] of [
-      ["flat", "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"],
-      ["nested", "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"],
+    for (const [source, root, layout, legacyWindow] of [
+      ["cache", legacyCacheDir, "flat", "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"],
+      ["cache", legacyCacheDir, "nested", "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"],
+      ["config", legacyConfigDir, "flat", "cccccccc-cccc-cccc-cccc-cccccccccccc"],
+      ["config", legacyConfigDir, "nested", "dddddddd-dddd-dddd-dddd-dddddddddddd"],
     ]) {
-      await t.test(`replaces a restored ${layout} cache panel without its HTML`, async () => {
+      await t.test(`replaces restored ${layout} ${source} panel without its HTML`, async () => {
         process.env.AGTERM_WINDOW_ID = legacyWindow;
-        const cacheFile = (id) => layout === "flat"
-          ? join(legacyCacheDir, `${id}.html`)
-          : join(legacyCacheDir, id, panelTitle);
-        const foreign = { id: "foreign", file: cacheFile(window), state: "loaded" };
+        const foreign = { id: "foreign", file: join(legacyCacheDir, window, panelTitle), state: "loaded" };
         mkdirSync(dirname(foreign.file), { recursive: true });
         writeFileSync(foreign.file, "other window's HTML");
         const fetches = panelFetches;
@@ -206,7 +208,7 @@ console.log(JSON.stringify({ok:true,result:{pageID:panel?.id,tree:{sidebarPanel:
         assert.deepEqual(current(), foreign);
         assert.equal(panelFetches, fetches);
 
-        const legacyFile = cacheFile(legacyWindow);
+        const legacyFile = layout === "flat" ? join(root, `${legacyWindow}.html`) : join(root, legacyWindow, panelTitle);
         assert.equal(existsSync(legacyFile), false);
         await refresh({ id: "restored-cache", file: legacyFile, state: "loaded", height: 154, collapsed: true });
         assert.deepEqual(actions(), ["open", "collapse"]);
@@ -222,6 +224,8 @@ console.log(JSON.stringify({ok:true,result:{pageID:panel?.id,tree:{sidebarPanel:
         assert.equal(readFileSync(foreign.file, "utf8"), "other window's HTML");
       });
     }
+
+    assert.equal(existsSync(legacyConfigDir), false);
 
     await t.test("refreshes a recently checked panel on provider switch", async () => {
       process.env.AGTERM_WINDOW_ID = window;
