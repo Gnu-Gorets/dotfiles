@@ -138,6 +138,7 @@ console.log(JSON.stringify({ok:true,result:{pageID:panel?.id,tree:{sidebarPanel:
     await refresh({ file: oldFile, collapsed: true });
     assert.deepEqual(actions(), ["open", "collapse"]);
     const file = commands().find((args) => args[2] === "open")[4];
+    assert.equal(file, join(home, "agterm", "chatgpt-usage", "12345678-1234-1234-1234-123456789abc", "Limits and attention"));
     const html = readFileSync(file, "utf8");
     assert.match(html, /nx.*5h.*25%.*1w.*60%.*personal.*5h.*—.*1w.*—/s);
     assert.doesNotMatch(html, /token-[23]|account-[23]/);

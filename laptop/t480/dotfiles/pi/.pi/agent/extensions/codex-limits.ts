@@ -17,8 +17,8 @@ const MULTI_PASS_PATH = join(AGENT_DIR, "multi-pass.json");
 const USAGE_URL = "https://chatgpt.com/backend-api/wham/usage";
 const REFRESH_MS = 5 * 60_000;
 const PANEL_TITLE = "Limits and attention";
-const PANEL_DIR = join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "pi-codex-limits");
-const LEGACY_PANEL = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "agterm", "chatgpt-usage", "panel.html");
+const PANEL_DIR = join(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"), "agterm", "chatgpt-usage");
+const LEGACY_PANEL = join(PANEL_DIR, "panel.html");
 const execFile = promisify(exec);
 
 type Window = {
