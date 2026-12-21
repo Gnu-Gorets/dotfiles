@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { setImmediate } from "node:timers/promises";
+import { setImmediate, setTimeout as delay } from "node:timers/promises";
 import test from "node:test";
 
 test("shows active Codex quota and ignores late replies after switching", async (t) => {
@@ -222,5 +222,29 @@ console.log(JSON.stringify({ok:true,result:{pageID:panel?.id,tree:{sidebarPanel:
         assert.equal(readFileSync(foreign.file, "utf8"), "other window's HTML");
       });
     }
+
+    await t.test("refreshes a recently checked panel on provider switch", async () => {
+      process.env.AGTERM_WINDOW_ID = window;
+      await refresh(null);
+      const before = seen();
+      const socket = process.env.AGTERM_SOCKET;
+      delete process.env.AGTERM_SOCKET;
+      handlers.get("session_start")({}, ctx);
+      try {
+        await setImmediate();
+        process.env.AGTERM_SOCKET = socket;
+        setPanels(current());
+        used = 27;
+        select("openai-codex-2");
+        for (let attempt = 0; attempt < 100 && seen().checkedAt === before.checkedAt; attempt++) {
+          await delay(20);
+        }
+        assert.ok(seen().checkedAt > before.checkedAt);
+        assert.deepEqual(actions(), ["reload"]);
+        assert.match(readFileSync(file, "utf8"), /27%/);
+      } finally {
+        handlers.get("session_shutdown")();
+      }
+    });
   });
 });

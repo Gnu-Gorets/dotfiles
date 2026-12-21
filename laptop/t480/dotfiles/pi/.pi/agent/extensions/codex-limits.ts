@@ -156,6 +156,7 @@ progress { width: 100%; height: 6px; accent-color: #a6c961; }
 export async function refreshLimitsPanel(
   active: () => boolean = () => true,
   pause: () => Promise<void> = () => delay(500),
+  force = false,
 ): Promise<void> {
   const window = process.env.AGTERM_WINDOW_ID;
   const socket = process.env.AGTERM_SOCKET;
@@ -172,14 +173,14 @@ export async function refreshLimitsPanel(
     });
     if (code === 75) return;
     if (code !== 0) throw new Error("Cannot lock agterm limits panel");
-    await updateLimitsPanel(window, socket, directory, active, pause);
+    await updateLimitsPanel(window, socket, directory, active, pause, force);
   } finally {
     await lock.close();
   }
 }
 
 async function updateLimitsPanel(window: string, socket: string, directory: string,
-  active: () => boolean, pause: () => Promise<void>): Promise<void> {
+  active: () => boolean, pause: () => Promise<void>, force: boolean): Promise<void> {
   const oldFile = join(PANEL_DIR, `${window}.html`);
   const marker = join(directory, "page.json");
   const previous = await readFile(marker, "utf8").then((text) => JSON.parse(text)).catch(() => null) as
@@ -230,7 +231,7 @@ async function updateLimitsPanel(window: string, socket: string, directory: stri
   const existing = initial.panel;
   const known = previous && existing?.file === file && existing.state === "loaded" && existing.id === previous.id;
   const checkedAt = Date.now();
-  if (cached && known && checkedAt - previous.checkedAt < REFRESH_MS) return;
+  if (!force && cached && known && checkedAt - previous.checkedAt < REFRESH_MS) return;
   // A restored GTK page can report loaded without painting. Replace it once per new page ID.
   let expected = cached && !known ? await open(existing) : existing?.id;
 
@@ -269,13 +270,24 @@ export default function codexLimitsExtension(pi: ExtensionAPI): void {
   let currentCtx: ExtensionContext | undefined;
   let refreshId = 0;
   let panelPending = false;
+  let panelQueued = false;
 
-  const refreshPanel = (): void => {
-    if (!currentCtx || panelPending) return;
+  const refreshPanel = (force = false): void => {
+    if (!currentCtx) return;
+    if (panelPending) {
+      panelQueued ||= force;
+      return;
+    }
     panelPending = true;
-    void refreshLimitsPanel(() => currentCtx !== undefined)
+    void refreshLimitsPanel(() => currentCtx !== undefined, undefined, force)
       .catch(() => {})
-      .finally(() => { panelPending = false; });
+      .finally(() => {
+        panelPending = false;
+        if (panelQueued) {
+          panelQueued = false;
+          refreshPanel(true);
+        }
+      });
   };
 
   const refresh = async (): Promise<void> => {
@@ -291,16 +303,20 @@ export default function codexLimitsExtension(pi: ExtensionAPI): void {
     }
   };
 
+  const refreshAll = (): void => {
+    void refresh();
+    refreshPanel(true);
+  };
+
   pi.on("session_start", (_event, ctx) => {
     if (!ctx.hasUI) return;
     currentCtx = ctx;
-    void refresh();
-    refreshPanel();
-    timer = setInterval(() => void refresh(), REFRESH_MS);
+    refreshAll();
+    timer = setInterval(refreshAll, REFRESH_MS);
     panelTimer = setInterval(refreshPanel, 30_000);
     watcher = watch(AUTH_PATH, () => {
       clearTimeout(refreshTimer);
-      refreshTimer = setTimeout(() => void refresh(), 100);
+      refreshTimer = setTimeout(refreshAll, 100);
     });
   });
 
@@ -309,7 +325,7 @@ export default function codexLimitsExtension(pi: ExtensionAPI): void {
     ++refreshId;
     currentCtx = ctx;
     ctx.ui.setStatus("codex-limits", undefined);
-    void refresh();
+    refreshAll();
   });
 
   pi.on("session_shutdown", () => {
@@ -322,5 +338,6 @@ export default function codexLimitsExtension(pi: ExtensionAPI): void {
     panelTimer = undefined;
     watcher = undefined;
     currentCtx = undefined;
+    panelQueued = false;
   });
 }
