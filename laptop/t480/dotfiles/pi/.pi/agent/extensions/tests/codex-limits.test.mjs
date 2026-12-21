@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { setImmediate } from "node:timers/promises";
 import test from "node:test";
 
@@ -22,9 +22,19 @@ test("shows active Codex quota and ignores late replies after switching", async 
     ],
   }));
 
+  const env = { ...process.env };
+  t.after(() => {
+    for (const name of ["HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME", "AGTERM_WINDOW_ID", "AGTERM_SOCKET", "PATH", "PANEL_FIXTURE"]) {
+      if (env[name] === undefined) delete process.env[name];
+      else process.env[name] = env[name];
+    }
+  });
   const originalHome = process.env.HOME;
   process.env.HOME = home;
-  const { default: codexLimits } = await import("../codex-limits.ts").finally(() => {
+  process.env.XDG_CACHE_HOME = home;
+  process.env.XDG_CONFIG_HOME = home;
+  delete process.env.AGTERM_SOCKET;
+  const { default: codexLimits, refreshLimitsPanel } = await import("../codex-limits.ts").finally(() => {
     if (originalHome === undefined) delete process.env.HOME;
     else process.env.HOME = originalHome;
   });
@@ -78,4 +88,97 @@ test("shows active Codex quota and ignores late replies after switching", async 
   } finally {
     handlers.get("session_shutdown")();
   }
+
+  await t.test("restores cached limits and refreshes only its own sidebar panel", async () => {
+    t.mock.restoreAll();
+    let used = 25;
+    let actionsAtFetch;
+    let panelFetches = 0;
+    t.mock.method(globalThis, "fetch", async (_url, { headers }) => {
+      panelFetches++;
+      actionsAtFetch = actions();
+      if (headers.Authorization === "Bearer token-3") return new Response(null, { status: 503 });
+      return Response.json({ rate_limit: {
+        primary_window: { used_percent: used, limit_window_seconds: 5 * 3600 },
+        secondary_window: { used_percent: 60, limit_window_seconds: 7 * 86400 },
+      } });
+    });
+    const fixture = join(home, "panel-fixture");
+    const log = join(home, "commands.jsonl");
+    process.env.PATH = `${home}:${env.PATH}`;
+    process.env.PANEL_FIXTURE = fixture;
+    process.env.AGTERM_SOCKET = join(home, "fake.sock");
+    process.env.AGTERM_WINDOW_ID = "12345678-1234-1234-1234-123456789abc";
+    writeFileSync(join(home, "agtermctl"), `#!${process.execPath}
+const fs = require('node:fs');
+const { randomUUID } = require('node:crypto');
+const args = process.argv.slice(2);
+fs.appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + '\\n');
+const file = process.env.PANEL_FIXTURE;
+const states = JSON.parse(fs.readFileSync(file, 'utf8'));
+if (args[2] === 'open') states.splice(0, states.length, { id: randomUUID(), file: args[4], state: 'loaded' });
+if (args[2] === 'collapse') states[0].collapsed = true;
+const panel = states.length > 1 && args[0] === 'tree' ? states.shift() : states[0];
+fs.writeFileSync(file, JSON.stringify(states));
+if (panel === false) process.exit(1);
+console.log(JSON.stringify({ok:true,result:{pageID:panel?.id,tree:{sidebarPanel:panel}}}));
+`, { mode: 0o700 });
+    const commands = () => readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map(JSON.parse);
+    const actions = () => commands().filter(([verb]) => verb === "sidebar").map((args) => args[2]);
+    const setPanels = (...states) => {
+      writeFileSync(log, "");
+      writeFileSync(fixture, JSON.stringify(states));
+    };
+    const update = () => refreshLimitsPanel(() => true, async () => {});
+    const refresh = async (...states) => { setPanels(...states); await update(); };
+    await refresh({ file: "/unrelated.html" });
+    assert.deepEqual(commands().map(([verb]) => verb), ["tree"]);
+
+    const oldFile = join(home, "agterm", "chatgpt-usage", "panel.html");
+    await refresh({ file: oldFile, collapsed: true });
+    assert.deepEqual(actions(), ["open", "collapse"]);
+    const file = commands().find((args) => args[2] === "open")[4];
+    const html = readFileSync(file, "utf8");
+    assert.match(html, /nx.*5h.*25%.*1w.*60%.*personal.*5h.*—.*1w.*—/s);
+    assert.doesNotMatch(html, /token-[23]|account-[23]/);
+
+    const current = () => JSON.parse(readFileSync(fixture, "utf8"))[0];
+    const seen = () => JSON.parse(readFileSync(join(dirname(file), "page.json"), "utf8"));
+    const expire = () => writeFileSync(join(dirname(file), "page.json"), JSON.stringify({ ...seen(), checkedAt: 0 }));
+    assert.equal(seen().id, current().id);
+    const loaded = current();
+    const initialFetches = panelFetches;
+    await refresh(false, loaded);
+    assert.deepEqual(actions(), []);
+    assert.equal(panelFetches, initialFetches);
+
+    setPanels({ ...loaded, id: "restored", height: 140 });
+    await Promise.all([update(), update()]);
+    assert.deepEqual(actionsAtFetch, ["open", "collapse"]);
+    assert.deepEqual(actions(), ["open", "collapse"]);
+    assert.equal(panelFetches, initialFetches + 2);
+    const reopen = commands().find((args) => args[2] === "open");
+    assert.deepEqual(reopen.slice(3, 7), ["--html", file, "--height", "140"]);
+    const recovered = current();
+    assert.notEqual(recovered.id, "restored");
+    assert.equal(seen().id, recovered.id);
+    await refresh(recovered);
+    assert.deepEqual(actions(), []);
+    assert.equal(panelFetches, initialFetches + 2);
+
+    expire();
+    await refresh(recovered, { file: "/unrelated.html" });
+    assert.deepEqual(actions(), []);
+
+    used = 26;
+    await refresh(recovered);
+    assert.deepEqual(actions(), ["reload"]);
+    assert.equal(seen().id, recovered.id);
+    assert.match(readFileSync(file, "utf8"), /26%/);
+
+    await refresh(null);
+    assert.deepEqual(actionsAtFetch, ["open"]);
+    assert.deepEqual(actions(), ["open"]);
+    assert.equal(seen().id, current().id);
+  });
 });
