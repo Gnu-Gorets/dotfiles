@@ -38,7 +38,7 @@ test("shows active Codex quota and ignores late replies after switching", async 
   process.env.XDG_CONFIG_HOME = configHome;
   process.env.XDG_STATE_HOME = stateHome;
   delete process.env.AGTERM_SOCKET;
-  const { default: codexLimits, refreshLimitsPanel, renderLimitsPanel } = await import("../codex-limits.ts").finally(() => {
+  const { default: codexLimits, refreshLimitsPanel, renderLimitsPanel, countNeedsYou } = await import("../codex-limits.ts").finally(() => {
     if (originalHome === undefined) delete process.env.HOME;
     else process.env.HOME = originalHome;
   });
@@ -94,6 +94,26 @@ test("shows active Codex quota and ignores late replies after switching", async 
   }
 
   t.mock.restoreAll();
+  await t.test("counts blocked and only completed sessions not selected since completion", () => {
+    assert.deepEqual(countNeedsYou([
+      { workspaces: [{ sessions: [
+        { id: "blocked", status: "blocked", active: false },
+        { id: "unseen", status: "completed", active: false, statusChangedAt: 20, lastSelectedAt: 10 },
+        { id: "never-selected", status: "completed", active: false, statusChangedAt: 20 },
+        { id: "seen", status: "completed", active: false, statusChangedAt: 20, lastSelectedAt: 21 },
+        { id: "current", status: "completed", active: true, statusChangedAt: 20, lastSelectedAt: 10 },
+        { id: "unknown-time", status: "completed", active: false, lastSelectedAt: 10 },
+        { id: "working", status: "active", active: false, statusChangedAt: 30 },
+        { id: "idle", active: false },
+      ] }] },
+      { workspaces: [{ sessions: [
+        { id: "blocked", status: "blocked", active: false },
+        { id: "other-unseen", status: "completed", active: false, statusChangedAt: 30, lastSelectedAt: null },
+      ] }] },
+    ]), { blocked: 1, completed: 3 });
+    assert.deepEqual(countNeedsYou([]), { blocked: 0, completed: 0 });
+  });
+
   await t.test("shows weekly pace and budget through local midnight", async (t) => {
     const now = new Date(2026, 11, 23, 21);
     const current = now.getTime() / 1000;
@@ -188,12 +208,18 @@ console.log(JSON.stringify({ok:true,result:{pageID:panel?.id,tree:{sidebarPanel:
     assert.equal(file, join(panelDir, window, panelTitle));
     const html = readFileSync(file, "utf8");
     assert.match(html, /<strong>nx<\/strong>.*<span title="">25%<\/span><span>60%<\/span>.*<strong>personal<\/strong>.*—/s);
+    assert.match(html, /Needs you.*Blocked.*needs-blocked.*Done, not seen.*needs-completed.*window\.list/s);
+    assert.match(html, /hourCycle: "h23"/);
+    assert.match(html, /agterm\.request\("tree", \{ args: \{ window: window\.id \} \}\)/);
+    assert.match(html, /setInterval\(refreshNeedsYou, 30000\)/);
     assert.doesNotMatch(html, /token-[23]|account-[23]/);
 
     const current = () => JSON.parse(readFileSync(fixture, "utf8"))[0];
     const seen = () => JSON.parse(readFileSync(join(dirname(file), "page.json"), "utf8"));
     const expire = () => writeFileSync(join(dirname(file), "page.json"), JSON.stringify({ ...seen(), checkedAt: 0 }));
     assert.equal(seen().id, current().id);
+    assert.equal(seen().javascript, true);
+    assert.ok(commands().find((args) => args[2] === "open").includes("--js"));
     const loaded = current();
     const initialFetches = panelFetches;
     await refresh(false, loaded);
@@ -256,6 +282,7 @@ console.log(JSON.stringify({ok:true,result:{pageID:panel?.id,tree:{sidebarPanel:
         const newFile = join(panelDir, legacyWindow, panelTitle);
         const open = commands().find((args) => args[2] === "open");
         assert.deepEqual(open.slice(3, 7), ["--html", newFile, "--height", "154"]);
+        assert.ok(open.includes("--js"));
         assert.notEqual(current().id, "restored-cache");
         assert.equal(current().collapsed, true);
         assert.match(readFileSync(newFile, "utf8"), /<strong>nx<\/strong>.*<span title="">26%<\/span><span>60%<\/span>/s);

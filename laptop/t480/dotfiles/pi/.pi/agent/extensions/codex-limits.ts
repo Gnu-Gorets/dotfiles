@@ -156,6 +156,35 @@ function weeklyBar(quota: Window | undefined, used: number | undefined, now: Dat
   return `<div class="bar${over ? " over" : ""}" style="--used:${used}%" title="${detail}" role="progressbar" aria-valuenow="${used}" aria-valuetext="${detail}" aria-label="Weekly use">${marker}</div>`;
 }
 
+export function countNeedsYou(trees: Array<{ workspaces?: Array<{ sessions?: Array<{
+  id: string;
+  status?: string;
+  active?: boolean;
+  statusChangedAt?: number | null;
+  lastSelectedAt?: number | null;
+}> }> }>) {
+  const seen = new Set<string>();
+  let blocked = 0;
+  let completed = 0;
+  for (const tree of trees) {
+    for (const workspace of tree.workspaces ?? []) {
+      for (const session of workspace.sessions ?? []) {
+        if (seen.has(session.id)) continue;
+        seen.add(session.id);
+        if (session.status === "blocked") blocked++;
+        const changedAt = session.statusChangedAt;
+        const selectedAt = session.lastSelectedAt;
+        if (session.status === "completed" && session.active === false &&
+          typeof changedAt === "number" && Number.isFinite(changedAt) &&
+          (selectedAt == null || (typeof selectedAt === "number" && Number.isFinite(selectedAt) && selectedAt < changedAt))) {
+          completed++;
+        }
+      }
+    }
+  }
+  return { blocked, completed };
+}
+
 export async function renderLimitsPanel(now = new Date()): Promise<string> {
   const providers = panelProviders();
   const rows = await Promise.all(["nx", "personal"].map(async (label) => {
@@ -182,7 +211,36 @@ body { margin: 0; padding: 6px 8px; color: var(--agterm-fg, #ddd); font: 12px mo
   background: repeating-linear-gradient(90deg, transparent 0 calc(100% / 7 - 1px), #2229 calc(100% / 7 - 1px) calc(100% / 7)), linear-gradient(90deg, var(--fill) var(--used), #7775 var(--used)); }
 .bar.over { --fill: #efb371; }
 .pace { position: absolute; left: clamp(1px, var(--pace), calc(100% - 1px)); top: -3px; width: 2px; height: 12px; transform: translateX(-50%); border-radius: 1px; background: currentColor; }
-</style><div class="row head"><span>WEEKLY</span><span>5H</span><span>7D</span><span>RESETS</span></div>${rows.join("")}`;
+
+.needs { border-top: 1px solid #7776; margin-top: 5px; padding-top: 4px; }
+.needs-head, .need-row { display: flex; justify-content: space-between; align-items: center; min-height: 19px; }
+.needs-head { color: #999; }
+.needs-head time { letter-spacing: 0; font-size: 11px; }
+.need-row strong { font-weight: 400; }
+</style><div class="row head"><span>WEEKLY</span><span>5H</span><span>7D</span><span>RESETS</span></div>${rows.join("")}<section class="needs"><div class="needs-head"><strong>Needs you</strong><time id="needs-time"></time></div><div class="need-row"><span>Blocked</span><strong id="needs-blocked">—</strong></div><div class="need-row"><span>Done, not seen</span><strong id="needs-completed">—</strong></div></section><script>
+${countNeedsYou.toString()}
+let needsBusy = false;
+async function refreshNeedsYou() {
+  document.getElementById("needs-time").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+  if (needsBusy) return;
+  needsBusy = true;
+  try {
+    const { windows } = await agterm.request("window.list");
+    const open = (windows ?? []).filter(window => window.open);
+    const replies = await Promise.all(open.map(window => agterm.request("tree", { args: { window: window.id } })));
+    const { blocked, completed } = countNeedsYou(replies.map(reply => reply.tree));
+    document.getElementById("needs-blocked").textContent = blocked;
+    document.getElementById("needs-completed").textContent = completed;
+  } catch {
+    document.getElementById("needs-blocked").textContent = "—";
+    document.getElementById("needs-completed").textContent = "—";
+  } finally {
+    needsBusy = false;
+  }
+}
+refreshNeedsYou();
+setInterval(refreshNeedsYou, 30000);
+</script>`;
 }
 
 export async function refreshLimitsPanel(
@@ -215,7 +273,7 @@ async function updateLimitsPanel(window: string, socket: string, directory: stri
   active: () => boolean, pause: () => Promise<void>, force: boolean): Promise<void> {
   const marker = join(directory, "page.json");
   const previous = await readFile(marker, "utf8").then((text) => JSON.parse(text)).catch(() => null) as
-    { id: string; checkedAt: number } | null;
+    { id: string; checkedAt: number; javascript?: boolean } | null;
   // agterm shows the basename before WebKit supplies the document title.
   const file = join(directory, PANEL_TITLE);
   const ownedFiles = new Set([
@@ -246,7 +304,7 @@ async function updateLimitsPanel(window: string, socket: string, directory: stri
     }
   };
   const open = async (panel?: Panel) => {
-    const { pageID } = await ctl("sidebar", "panel", "open", "--html", file, "--height", String(panel?.height ?? 180));
+    const { pageID } = await ctl("sidebar", "panel", "open", "--html", file, "--height", String(panel?.height ?? 180), "--js");
     if (panel?.collapsed && (await inspect())?.id === pageID) await ctl("sidebar", "panel", "collapse");
     return pageID as string;
   };
@@ -255,7 +313,7 @@ async function updateLimitsPanel(window: string, socket: string, directory: stri
   const initial = await waitForPanel(() => true);
   if (!initial || !active() || foreign(initial.panel)) return;
   const existing = initial.panel;
-  const known = previous && existing?.file === file && existing.state === "loaded" && existing.id === previous.id;
+  const known = previous?.javascript === true && existing?.file === file && existing.state === "loaded" && existing.id === previous.id;
   const checkedAt = Date.now();
   if (!force && cached && known && checkedAt - previous.checkedAt < REFRESH_MS) return;
   // A restored GTK page can report loaded without painting. Replace it once per new page ID.
@@ -284,7 +342,7 @@ async function updateLimitsPanel(window: string, socket: string, directory: stri
   }
   const loaded = (await waitForPanel(settled))?.panel;
   if (expected && loaded?.id === expected && loaded.file === file && loaded.state === "loaded") {
-    await writeFile(marker, JSON.stringify({ id: expected, checkedAt }), { mode: 0o600 });
+    await writeFile(marker, JSON.stringify({ id: expected, checkedAt, javascript: true }), { mode: 0o600 });
   }
 }
 
