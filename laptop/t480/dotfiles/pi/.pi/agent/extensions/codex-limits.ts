@@ -66,12 +66,13 @@ function duration(seconds = 0): string {
   return `${Math.round(seconds / 3600)}h`;
 }
 
-function countdown(resetAt?: number): string {
-  if (!resetAt) return "";
-  const minutes = Math.max(0, Math.ceil((resetAt - Date.now() / 1000) / 60));
+function countdown(resetAt?: number, now = Date.now(), compact = false): string {
+  if (!resetAt || !Number.isFinite(resetAt)) return "";
+  const minutes = Math.max(0, Math.ceil((resetAt - now / 1000) / 60));
   const days = Math.floor(minutes / 1440);
   const hours = Math.floor((minutes % 1440) / 60);
   const rest = minutes % 60;
+  if (compact) return days ? `${days}d${hours}h` : hours ? `${hours}h${rest}m` : `${rest}m`;
   return days
     ? `↻${days}d ${hours}h ${rest}m`
     : hours
@@ -128,30 +129,60 @@ function panelProviders(): Map<string, string> {
   return providers;
 }
 
-export async function renderLimitsPanel(): Promise<string> {
+function usedPercent(quota?: Window): number | undefined {
+  const used = quota?.used_percent;
+  if (typeof used === "number" && Number.isFinite(used)) return Math.max(0, Math.min(100, used));
+}
+
+function weeklyBar(quota: Window | undefined, used: number | undefined, now: Date): string {
+  if (used === undefined) return "<span></span>";
+  const reset = quota?.reset_at ?? NaN;
+  const seconds = quota?.limit_window_seconds ?? NaN;
+  const current = now.getTime() / 1000;
+  const start = reset - seconds;
+  let marker = "";
+  let over = false;
+  let detail = `Weekly use: ${Math.round(used)}%`;
+  if (Number.isFinite(reset) && Number.isFinite(seconds) && seconds > 0 && start <= current && current < reset) {
+    const midnight = new Date(now);
+    midnight.setHours(24, 0, 0, 0);
+    const end = Math.min(reset, midnight.getTime() / 1000);
+    const limit = 100 * (end - start) / seconds;
+    const remaining = Math.max(0, limit - used);
+    over = used > limit;
+    detail += ` · Daily limit: ${limit.toFixed(1)}%${over ? " (ahead)" : ""} · Remaining until ${end === reset ? "reset" : "midnight"}: ${remaining.toFixed(1)} pp`;
+    marker = `<span class="pace" style="--pace:${limit}%" aria-hidden="true"></span>`;
+  }
+  return `<div class="bar${over ? " over" : ""}" style="--used:${used}%" title="${detail}" role="progressbar" aria-valuenow="${used}" aria-valuetext="${detail}" aria-label="Weekly use">${marker}</div>`;
+}
+
+export async function renderLimitsPanel(now = new Date()): Promise<string> {
   const providers = panelProviders();
-  const sections = await Promise.all(["nx", "personal"].map(async (label) => {
+  const rows = await Promise.all(["nx", "personal"].map(async (label) => {
     const provider = providers.get(label);
     const windows = provider ? await readWindows(provider) : undefined;
-    const rows = ["5h", "1w"].map((period) => {
-      const quota = windows?.find((entry) => duration(entry.limit_window_seconds) === period);
-      const used = quota?.used_percent;
-      if (typeof used !== "number" || !Number.isFinite(used)) return `<div class="row"><span>${period}</span><span></span><span>—</span></div>`;
-      const percent = Math.max(0, Math.min(100, Math.round(used)));
-      const reset = typeof quota?.reset_at === "number" ? countdown(quota.reset_at) : "";
-      return `<div class="row"><span>${period}</span><progress max="100" value="${percent}"></progress><span>${percent}%</span><span class="reset">${reset}</span></div>`;
-    }).join("");
-    return `<section><strong>${label}</strong>${rows}</section>`;
+    const weekly = windows?.find((entry) => duration(entry.limit_window_seconds) === "1w");
+    const short = windows?.find((entry) => duration(entry.limit_window_seconds) === "5h");
+    const used = usedPercent(weekly);
+    const shortUsed = usedPercent(short);
+    const shortReset = countdown(short?.reset_at, now.getTime());
+    const reset = countdown(weekly?.reset_at, now.getTime());
+    const compact = countdown(weekly?.reset_at, now.getTime(), true);
+    return `<div class="row"><strong>${label}</strong>${weeklyBar(weekly, used, now)}<span title="${shortReset}">${shortUsed === undefined ? "—" : `${Math.round(shortUsed)}%`}</span><span>${used === undefined ? "—" : `${Math.round(used)}%`}</span><span title="${reset}">${compact || "—"}</span></div>`;
   }));
-  return `<!doctype html><meta charset="utf-8"><title>${PANEL_TITLE}</title>
+  return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${PANEL_TITLE}</title>
 <style>
 body { margin: 0; padding: 6px 8px; color: var(--agterm-fg, #ddd); font: 12px monospace; }
-section + section { border-top: 1px solid #7776; margin-top: 4px; padding-top: 3px; }
-.row { display: grid; grid-template-columns: 2ch minmax(0, 1fr) 4ch 9ch; gap: 5px; align-items: center; }
-.row span:nth-child(3) { text-align: right; }
-progress { width: 100%; height: 6px; accent-color: #a6c961; }
-.reset { opacity: .7; font-size: 10px; white-space: nowrap; }
-</style>${sections.join("")}`;
+.row { display: grid; grid-template-columns: 8ch minmax(0, 1fr) 4ch 4ch 6ch; gap: 5px; align-items: center; text-align: right; min-height: 20px; }
+.row > :first-child { text-align: left; }
+.head, .row > :last-child { opacity: .75; font-size: 11px; white-space: nowrap; }
+.head { grid-template-columns: 1fr 4ch 4ch 6ch; font-size: inherit; }
+.head > span { font-size: 11px; }
+.bar { position: relative; height: 6px; border-radius: 3px; --fill: #a6c961;
+  background: repeating-linear-gradient(90deg, transparent 0 calc(100% / 7 - 1px), #2229 calc(100% / 7 - 1px) calc(100% / 7)), linear-gradient(90deg, var(--fill) var(--used), #7775 var(--used)); }
+.bar.over { --fill: #efb371; }
+.pace { position: absolute; left: clamp(1px, var(--pace), calc(100% - 1px)); top: -3px; width: 2px; height: 12px; transform: translateX(-50%); border-radius: 1px; background: currentColor; }
+</style><div class="row head"><span>WEEKLY</span><span>5H</span><span>7D</span><span>RESETS</span></div>${rows.join("")}`;
 }
 
 export async function refreshLimitsPanel(

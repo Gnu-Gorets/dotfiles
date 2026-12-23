@@ -38,7 +38,7 @@ test("shows active Codex quota and ignores late replies after switching", async 
   process.env.XDG_CONFIG_HOME = configHome;
   process.env.XDG_STATE_HOME = stateHome;
   delete process.env.AGTERM_SOCKET;
-  const { default: codexLimits, refreshLimitsPanel } = await import("../codex-limits.ts").finally(() => {
+  const { default: codexLimits, refreshLimitsPanel, renderLimitsPanel } = await import("../codex-limits.ts").finally(() => {
     if (originalHome === undefined) delete process.env.HOME;
     else process.env.HOME = originalHome;
   });
@@ -94,6 +94,45 @@ test("shows active Codex quota and ignores late replies after switching", async 
   }
 
   t.mock.restoreAll();
+  await t.test("shows weekly pace and budget through local midnight", async (t) => {
+    const now = new Date(2026, 11, 23, 21);
+    const current = now.getTime() / 1000;
+    const hour = 3600;
+    const week = 168 * hour;
+    let used = 56;
+    let reset = current + 75 * hour;
+    t.mock.method(globalThis, "fetch", async (_url, { headers }) => {
+      if (headers.Authorization === "Bearer token-3") return new Response(null, { status: 503 });
+      return Response.json({ rate_limit: {
+        primary_window: { used_percent: 33, limit_window_seconds: 5 * hour, reset_at: current + hour },
+        secondary_window: { used_percent: used, limit_window_seconds: week, reset_at: reset },
+      } });
+    });
+    const html = await renderLimitsPanel(now);
+    assert.match(html, /<span>WEEKLY<\/span><span>5H<\/span><span>7D<\/span><span>RESETS<\/span>/);
+    assert.match(html, /<strong>nx<\/strong><div class="bar"[^>]*Daily limit: 57\.1%.*Remaining until midnight: 1\.1 pp.*<span class="pace" style="--pace:57\.142857142857146%".*<span title="↻1h 0m">33%<\/span><span>56%<\/span><span title="↻3d 3h 0m">3d3h<\/span>/);
+    assert.doesNotMatch(html.match(/<strong>nx<\/strong><div class="bar[^>]*>/)[0], /over/);
+    assert.match(html, /<strong>personal<\/strong><span><\/span><span title="">—<\/span><span>—<\/span><span title="">—<\/span>/);
+
+    used = 58;
+    assert.match(await renderLimitsPanel(now), /class="bar over".*Daily limit: 57\.1%/);
+    used = 0;
+    assert.match(await renderLimitsPanel(now), /class="bar".*aria-valuenow="0".*class="pace"/);
+    used = 50;
+    reset = current + week / 2;
+    assert.match(await renderLimitsPanel(now), /class="bar".*Daily limit: 51\.8%.*--pace:51\.785714285714285%/);
+    used = 51.785714285714285;
+    assert.match(await renderLimitsPanel(now), /class="bar"[^>]*Daily limit: 51\.8%/);
+    assert.doesNotMatch((await renderLimitsPanel(now)).match(/<strong>nx<\/strong><div class="bar[^>]*>/)[0], /over/);
+    reset = current + hour;
+    assert.match(await renderLimitsPanel(now), /Daily limit: 100\.0%.*Remaining until reset: 48\.2 pp/);
+    reset = current + week;
+    assert.match(await renderLimitsPanel(now), /Daily limit: 1\.8%.*--pace:1\.7857142857142858%/);
+    for (reset of [undefined, current, current - hour, current + week + hour]) {
+      assert.doesNotMatch(await renderLimitsPanel(now), /class="pace"|Remaining until/);
+    }
+  });
+
   await t.test("restores cached limits and refreshes only its own sidebar panel", async (t) => {
     let used = 25;
     let actionsAtFetch;
@@ -148,7 +187,7 @@ console.log(JSON.stringify({ok:true,result:{pageID:panel?.id,tree:{sidebarPanel:
     const file = commands().find((args) => args[2] === "open")[4];
     assert.equal(file, join(panelDir, window, panelTitle));
     const html = readFileSync(file, "utf8");
-    assert.match(html, /nx.*5h.*25%.*1w.*60%.*personal.*5h.*—.*1w.*—/s);
+    assert.match(html, /<strong>nx<\/strong>.*<span title="">25%<\/span><span>60%<\/span>.*<strong>personal<\/strong>.*—/s);
     assert.doesNotMatch(html, /token-[23]|account-[23]/);
 
     const current = () => JSON.parse(readFileSync(fixture, "utf8"))[0];
@@ -219,7 +258,7 @@ console.log(JSON.stringify({ok:true,result:{pageID:panel?.id,tree:{sidebarPanel:
         assert.deepEqual(open.slice(3, 7), ["--html", newFile, "--height", "154"]);
         assert.notEqual(current().id, "restored-cache");
         assert.equal(current().collapsed, true);
-        assert.match(readFileSync(newFile, "utf8"), /nx.*5h.*26%.*1w.*60%/s);
+        assert.match(readFileSync(newFile, "utf8"), /<strong>nx<\/strong>.*<span title="">26%<\/span><span>60%<\/span>/s);
         assert.equal(existsSync(legacyFile), false);
         assert.equal(readFileSync(foreign.file, "utf8"), "other window's HTML");
       });
