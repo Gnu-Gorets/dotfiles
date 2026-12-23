@@ -357,7 +357,15 @@ button.danger {
   color: var(--muted);
 }
 #doc table {
+  display: block;
+  overflow-x: auto;
   border-collapse: collapse;
+  container-type: inline-size;
+}
+#doc tr.slot > td > * {
+  position: sticky;
+  left: 0;
+  max-width: calc(100cqi - 1px);
 }
 #doc th,
 #doc td {

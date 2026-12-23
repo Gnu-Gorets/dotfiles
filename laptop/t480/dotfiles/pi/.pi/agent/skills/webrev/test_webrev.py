@@ -66,12 +66,43 @@ class TestPage(unittest.TestCase):
         self.assertEqual(json.loads(data)["source"], "a </script><script>alert(1)</script>\n")
 
     def test_build_page_keeps_placeholder_text_in_document(self) -> None:
-        # regression: a document holding a library placeholder had library code spliced into its json
+        # regression: document holding library placeholder had library code spliced into its json
         src = "a /*__WEBREV_HIGHLIGHT__*/ b /*__WEBREV_MARKDOWN_IT__*/ c __WEBREV_TITLE__"
         self.assertEqual(
             doc_data(webrev.build_page(PageData("page.html", "text", src, "n1")))["source"],
             src,
         )
+
+    @unittest.skipUnless(shutil.which("chromium"), "Chromium needed for table checks")
+    def test_wide_table_scrolls_without_widening_page(self) -> None:
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            source = root / "doc.md"
+            out = root / "page.html"
+            headers = " | ".join(f"Column {i}" for i in range(12))
+            divider = " | ".join("---" for _ in range(12))
+            values = " | ".join(f"value {i}" for i in range(12))
+            source.write_text(f"Before\n\n| {headers} |\n| {divider} |\n| {values} |\n", encoding="utf-8")
+            notes = root / "notes.json"
+            notes.write_text(json.dumps([{"kind": "remark", "text": "Row note", "lines": "5"}]))
+            webrev.render(source, out, notes=notes)
+            script = """<script>
+const check = (ok, reason) => { if (!ok) throw Error(reason); };
+const table = document.querySelector('#doc table');
+const row = table.querySelector('tr[data-ls="3"]');
+const card = table.querySelector('tr.slot .agent-note');
+try {
+  check(table.scrollWidth > table.clientWidth, 'table must have its own horizontal overflow');
+  check(document.documentElement.scrollWidth <= document.documentElement.clientWidth, 'page must not widen');
+  check(card && card.getBoundingClientRect().width <= table.clientWidth + 1, 'row note must fit visible table width');
+  table.scrollLeft = 0;
+  row.dispatchEvent(new MouseEvent('mousemove', {bubbles: true, clientX: 10, clientY: 10}));
+  document.dispatchEvent(new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true, cancelable: true}));
+  check(table.scrollLeft > 0, 'Right must scroll current wide table');
+  document.body.dataset.previewCheck = 'passed';
+} catch (error) { document.body.dataset.previewCheck = error.message; }
+</script>"""
+            self.assertEqual(browser_check(out, script), "passed")
 
     def test_build_page_uses_given_title(self) -> None:
         page = webrev.build_page(
@@ -251,7 +282,7 @@ class TestOutcome(unittest.TestCase):
             self.assertEqual(calls[-1], ("session", "status", "idle", "--target", "S", *want))
 
     def marks(self, rows: list, pane: str, token: str) -> list:
-        """Wait 60 polls while tree returns rows in turn, the last one repeating; return every agtermctl call."""
+        """Wait 60 polls while tree returns rows in turn, last one repeating; return every agtermctl call."""
         clock = {"now": 100.0}
         trees = iter(rows)
         last = {"node": rows[0]}
@@ -293,12 +324,12 @@ class TestOutcome(unittest.TestCase):
         cases = (
             ("active and still", "left", "", [row], True),
             ("another pane's active", "left", "", [right], False),
-            ("the requested pane's active", "right", "", [right], True),
-            ("no pane in the row means left", "", "", [unnamed], True),
+            ("requested pane's active", "right", "", [right], True),
+            ("no pane in row means left", "", "", [unnamed], True),
             ("already blocked", "left", "", [{**row, "status": "blocked"}], False),
-            ("cleared by a visit", "left", "", [{**row, "status": "idle"}], False),
+            ("cleared by visit", "left", "", [{**row, "status": "idle"}], False),
             (
-                "refreshed by a working turn",
+                "refreshed by working turn",
                 "left",
                 "",
                 [{**row, "statusChangedAt": float(i)} for i in range(50)],
@@ -307,7 +338,7 @@ class TestOutcome(unittest.TestCase):
             ("no change time", "left", "", [{**row, "statusChangedAt": None}], False),
             ("unreadable tree", "left", "", [None], False),
             ("no such row", "left", "", [{**row, "id": "other"}], False),
-            ("a row that is not an object", "left", "", ["row"], False),
+            ("row that is not an object", "left", "", ["row"], False),
             (
                 "swapped: its own mark is on the right now",
                 "left",
@@ -316,14 +347,14 @@ class TestOutcome(unittest.TestCase):
                 True,
             ),
             (
-                "swapped: the other pane's active is on the left now",
+                "swapped: other pane's active is on the left now",
                 "left",
                 "P1",
                 [{**row, "surfaces": surfaces}],
                 False,
             ),
             (
-                "a token of a pane that is gone",
+                "token of pane that is gone",
                 "left",
                 "P9",
                 [{**row, "surfaces": surfaces}],
@@ -1402,7 +1433,7 @@ class TestHtmlAnchors(unittest.TestCase):
         self.assertEqual(anchors, [Anchor(3, 3, 3, 1)])
 
     def test_neutralize_where_htmlparser_reads_text(self) -> None:
-        # a browser reads these as live tags while HTMLParser reads them as text, a comment or raw text
+        # browser reads these as live tags while HTMLParser reads them as text, comment or raw text
         cases = [
             "<p>a</p><![CDATA[ > <link rel=preconnect href=https://x/> ]]>",
             "<svg><style><p><link rel=preconnect href=https://x/></style></svg>",
@@ -1442,7 +1473,7 @@ class TestHtmlAnchors(unittest.TestCase):
         self.assertEqual(len(anchors), 20001)
 
     def test_refuse_hint_exposed_by_stamping(self) -> None:
-        # an anchor's quote closes the title where HTMLParser saw a <b> inside it, so rel=preconnect goes live
+        # anchor's quote closes title where HTMLParser saw a <b> inside it, so rel=preconnect goes live
         src = '<svg><style><p><link title="</style><b rel=preconnect href=https://x/>" rel=stylesheet>'
         with self.assertRaisesRegex(ValueError, "would load past"):
             HtmlAnchors(src, "N").stamp()
@@ -1504,7 +1535,7 @@ class TestHtmlAnchors(unittest.TestCase):
             self.assertEqual(HtmlAnchors(src, "N").stamp()[0], want, src)
 
     def test_empties_frames_holding_a_document(self) -> None:
-        # regression: a preconnect hint escaped in srcdoc opened a connection from the preview
+        # regression: preconnect hint escaped in srcdoc opened connection from preview
         stamped = '<iframe data-webrev-a="0"'
         cases = [
             (
@@ -1536,7 +1567,7 @@ class TestHtmlAnchors(unittest.TestCase):
         self.assertNotIn("https://x/", out)
 
     def test_refuse_removal_that_drops_other_tags(self) -> None:
-        # regression: removing such a tag took the closer after it, and the rest of the page with that
+        # regression: removing such tag took closer after it, and rest of page with that
         cases = [
             """<script>var h = '<iframe srcdoc="' + esc(d) + '"'; h += '></iframe>';</script>""",
             """<script>var h = '<link rel="preload" href="' + u + '"'; h += '>';</script>""",
