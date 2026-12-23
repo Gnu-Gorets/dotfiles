@@ -16,7 +16,7 @@
     {
       "name": "gup",
       "import_path": "github.com/nao1215/gup",
-      "version": "v1.12.2",
+      "version": "v1.12.3",
       "channel": "latest"
     },
     {
@@ -28,7 +28,7 @@
     {
       "name": "revmux",
       "import_path": "github.com/umputun/revmux/app/revmux",
-      "version": "v0.5.0",
+      "version": "v0.6.0",
       "channel": "latest"
     }
   ]

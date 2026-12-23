@@ -138,6 +138,7 @@ Configure Tor bridges: <https://ctlos.github.io/wiki/packages/other-pkg/#мос�
 
 ## Cleanup
 
+- Remove `ctlos-system.service` user systemd service.
 - Delete `~/.bin/multilock.sh`.
 - Remove old GTK themes: `_ rm -rf /usr/share/themes/ctlos-*`.
 - Remove `GTK_THEME` from `/etc/environment`: `_ sed -i '/GTK_THEME/d' /etc/environment`.

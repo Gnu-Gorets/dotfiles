@@ -11,6 +11,12 @@ regen_plugins(){
 . ${ZDOTDIR:-~}/.antidote/antidote.zsh
 [ ! -e $zsh_plugins_src ] && regen_plugins
 [ $zsh_plugins_src -nt $zsh_plugins ] && regen_plugins
+if [ -e $zsh_plugins ] && ! grep -oE 'source "[^"]+"' $zsh_plugins | cut -d '"' -f 2 | while IFS= read -r plugin; do
+    plugin=${plugin/#\$HOME/$HOME}
+    [ -e $plugin ] || exit 1
+done; then
+    regen_plugins
+fi
 
 zstyle ':omz:update' mode disabled
 

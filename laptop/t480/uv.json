@@ -2,9 +2,9 @@ ansible-lint v26.11.1
 - ansible-lint
 pre-commit v4.7.0
 - pre-commit
-ruff v0.17.7
+ruff v0.17.8
 - ruff
 yamllint v1.38.0
 - yamllint
-yt-dlp v2026.12.6
+yt-dlp v2026.12.12
 - yt-dlp

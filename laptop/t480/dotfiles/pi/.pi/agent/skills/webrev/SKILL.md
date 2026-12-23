@@ -78,7 +78,7 @@ Notes attach to innermost clicked elements and cover their source lines. Cards a
 
 Shortcuts work in outer review page when no editor is open and Contents search is closed.
 
-- `j`/`↓` and `k`/`↑`: move current block or element. `PageDown`/`PageUp`: scroll by page. `Home`/`End`: jump to first or last item. In rendered preview, `Space`/`Shift+Space` also scroll by page.
+- `j`/`↓` and `k`/`↑`: move current block or element. In source review, `Left`/`Right` scroll wide table containing current block. `PageDown`/`PageUp`: scroll by page. `Home`/`End`: jump to first or last item. In rendered preview, `Space`/`Shift+Space` also scroll by page.
 - `Enter`/`a`: edit note on current item. `f`/`A`: edit file note. `t`: open Contents. `m`: open note list. `i`: open card inbox. `u`: jump to next unanswered question. `n`/`p`: move to next or previous note.
 - `s` hides or shows notes and cards in source review; in rendered preview, it hides or shows floating annotations.
 - In ordinary review, `q` or Submit submits immediately when no questions remain unanswered. `⌘↵` submits when no notes or replies exist; with saved notes or replies, press twice within 3 seconds. In plan review, activate `Approve plan`, `Submit decisions`, or `Submit feedback` directly; global Submit shortcuts do not apply. `Answer questions` jumps to first unanswered question. `Esc` or `Q` cancels; saved notes or replies require second confirmation.

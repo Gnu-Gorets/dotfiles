@@ -683,6 +683,11 @@
             ev.preventDefault();
             setCur(blocks[Math.max(i - 1, 0)]);
           }
+          const table = cur && cur.closest("table");
+          if (table && !ev.shiftKey && (ev.key === "ArrowLeft" || ev.key === "ArrowRight")) {
+            ev.preventDefault();
+            table.scrollBy({ left: ev.key === "ArrowRight" ? 40 : -40, behavior: "instant" });
+          }
           if (ev.key === "PageDown" || ev.key === "PageUp")
             pageKey(ev, ev.key === "PageDown" ? 1 : -1);
           if (ev.key === "Home" || ev.key === "End") {

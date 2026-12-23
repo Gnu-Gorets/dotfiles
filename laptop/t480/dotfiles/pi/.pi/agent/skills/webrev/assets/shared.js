@@ -462,9 +462,10 @@ const updateSubmit = (count = unanswered().length) => {
         ? ["Submit feedback", "Feedback requires another review."]
         : hasQuestions
           ? ["Submit decisions", "Review again if decisions change plan."]
-          : ["Approve plan", "Approval starts implementation."];
+          : ["Approve plan", ""];
     submitBtn.textContent = title;
     planNotice.textContent = notice;
+    planNotice.hidden = !notice;
   } else submitBtn.innerHTML = submitLabel;
   if (count) {
     const badge = document.createElement("span");
