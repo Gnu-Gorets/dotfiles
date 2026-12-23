@@ -16,7 +16,7 @@
     {
       "name": "gup",
       "import_path": "github.com/nao1215/gup",
-      "version": "v1.12.2",
+      "version": "v1.12.3",
       "channel": "latest"
     },
     {
