@@ -19,7 +19,7 @@
 
 5. Proactively use `pi-subagents` for substantial independent workstreams. Run useful independent tasks in parallel. Do not duplicate work. For trivial tasks, decide whether to delegate even when users specify agent counts. If you delegate, honor exact requested counts unless setup prevents this. Report blockers; never silently launch fewer agents.
 6. Parent agent handles implementation by default. Delegate implementation or parallel edits only with explicit user approval, including approval in response to your suggestion. Parent agent owns scope, decisions, validation, and final review.
-7. Before each subagent launch, call `subagent({ action: "list" })` and copy exact agent name from its output. Never guess agent name from Pi product name or model name. If required agent is not listed, stop and report this.
+7. Call `subagent_agents` with no arguments to list all agents. Use `search` for case-insensitive substring matches in agent names, aliases, and descriptions, not natural-language queries. Empty search results do not prove full list is empty or launching is unavailable. Check that `subagent` exists, then try suitable built-in or configured agent. Report subagents as unavailable only after launch fails; include exact error. Never claim profiles or config are missing without checking discovery paths.
 8. Prefer foreground runs for bounded tasks. Use background runs only for long tasks when users benefit from continuing independently.
 
 ## Checks and reporting
