@@ -24,6 +24,14 @@ zstyle ':omz:update' mode disabled
 if [ -e ~/.zsh_aliases.zsh ]; then
   . ~/.zsh_aliases.zsh
 fi
+
+zshaddhistory() {
+    local command=${1%$'\n'}
+    case $command in
+        "clear; exec zsh -lc 'PI_OFFLINE=1 pi; exec zsh'"|'antidote update'|'uv tool upgrade --all'|'gup update') return 1 ;;
+    esac
+    return 0
+}
 # fzf widgets require terminal input.
 if [[ -t 0 && -d /usr/share/fzf ]]; then
     . /usr/share/fzf/key-bindings.zsh
