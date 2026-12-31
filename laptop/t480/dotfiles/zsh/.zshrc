@@ -28,7 +28,7 @@ fi
 zshaddhistory() {
     local command=${1%$'\n'}
     case $command in
-        "clear; exec zsh -lc 'PI_OFFLINE=1 pi; exec zsh'"|'antidote update'|'uv tool upgrade --all'|'gup update') return 1 ;;
+        "clear; exec zsh -lc 'PI_OFFLINE=1 pi; exec zsh'"|'antidote update'|'uv tool upgrade --all'|'gup update'|'pi'|'pi update'|'pi update --extensions') return 1 ;;
     esac
     return 0
 }
